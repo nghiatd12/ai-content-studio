@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import enum
+
+
+class ProjectType(str, enum.Enum):
+    KNOWLEDGE = "KNOWLEDGE"
+    AI_FILM = "AI_FILM"
+
+
+class ProjectStatus(str, enum.Enum):
+    DRAFT = "DRAFT"
+    RESEARCHING = "RESEARCHING"
+    SCRIPT_REVIEW = "SCRIPT_REVIEW"
+    SCRIPT_APPROVED = "SCRIPT_APPROVED"
+    STORYBOARD_REVIEW = "STORYBOARD_REVIEW"
+    STORYBOARD_APPROVED = "STORYBOARD_APPROVED"
+    VISUAL_REVIEW = "VISUAL_REVIEW"
+    VISUAL_APPROVED = "VISUAL_APPROVED"
+    VIDEO_GENERATION = "VIDEO_GENERATION"
+    TAKE_REVIEW = "TAKE_REVIEW"
+    AUDIO_PRODUCTION = "AUDIO_PRODUCTION"
+    EDITING = "EDITING"
+    FINAL_REVIEW = "FINAL_REVIEW"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    PAUSED = "PAUSED"
+
+
+class ContentMode(str, enum.Enum):
+    KNOWLEDGE_BASED = "KNOWLEDGE_BASED"
+    PERSONAL_EXPERIENCE = "PERSONAL_EXPERIENCE"
+    CREATIVE_STORYTELLING = "CREATIVE_STORYTELLING"
+
+
+class PlatformType(str, enum.Enum):
+    YOUTUBE = "YOUTUBE"
+    TIKTOK = "TIKTOK"
+    SHORTS = "SHORTS"
+    FACEBOOK_REELS = "FACEBOOK_REELS"
+    PODCAST = "PODCAST"
+    OTHER = "OTHER"
+
+
+class SourceType(str, enum.Enum):
+    USER_NOTE = "USER_NOTE"
+    USER_LINK = "USER_LINK"
+    USER_DOCUMENT = "USER_DOCUMENT"
+    MODEL_REFERENCE = "MODEL_REFERENCE"
+
+
+class VerificationStatus(str, enum.Enum):
+    VERIFIED = "VERIFIED"
+    NEEDS_VERIFICATION = "NEEDS_VERIFICATION"
+    UNVERIFIED = "UNVERIFIED"
+
+
+class ScriptApprovalStatus(str, enum.Enum):
+    DRAFT = "DRAFT"
+    IN_REVIEW = "IN_REVIEW"
+    APPROVED = "APPROVED"
+    REVISION_REQUESTED = "REVISION_REQUESTED"
+
+
+class ApprovalTargetType(str, enum.Enum):
+    SCRIPT = "SCRIPT"
+    STORYBOARD = "STORYBOARD"
+    VISUAL = "VISUAL"
+    TAKE = "TAKE"
+    FINAL = "FINAL"
+
+
+class ApprovalState(str, enum.Enum):
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CHANGES_REQUESTED = "CHANGES_REQUESTED"
+
+
+class JobStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    WAITING_PROVIDER = "WAITING_PROVIDER"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class ProviderCapability(str, enum.Enum):
+    TEXT = "TEXT"
+    RESEARCH = "RESEARCH"
+    IMAGE = "IMAGE"
+    VIDEO = "VIDEO"
+    AUDIO = "AUDIO"
+    TRANSCRIPTION = "TRANSCRIPTION"
+    LOCAL_RENDER = "LOCAL_RENDER"

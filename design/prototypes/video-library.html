@@ -1,0 +1,569 @@
+<!DOCTYPE html><html lang="vi"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thư viện video — AI Content Studio</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#101216',
+        'on-background': '#F3F5F8',
+        'sidebar': '#15191F',
+        'on-sidebar': '#F3F5F8',
+        'panel': '#1B2028',
+        'on-panel': '#F3F5F8',
+        'elevated': '#232A34',
+        'on-elevated': '#F3F5F8',
+        'border': '#303846',
+        'on-surface': '#F3F5F8',
+        'on-surface-muted': '#9AA4B2',
+        'primary': '#8B7CFF',
+        'on-primary': '#101216',
+        'primary-container': '#2A039D',
+        'on-primary-container': '#E4DFFF',
+        'secondary': '#55B8C8',
+        'on-secondary': '#101216',
+        'secondary-container': '#00363D',
+        'on-secondary-container': '#9AF0FF',
+        'success': '#47C992',
+        'on-success': '#101216',
+        'success-container': '#133326',
+        'on-success-container': '#A7F3D0',
+        'warning': '#E19E29',
+        'on-warning': '#101216',
+        'error': '#FF5449',
+        'on-error': '#101216',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '28px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-background antialiased">
+  <div class="min-h-[1024px] flex bg-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Fixed Left Sidebar -->
+    <aside class="w-64 shrink-0 min-h-[1024px] bg-sidebar border-r border-border flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-xl p-gutter-lg">
+        <!-- Brand Mark -->
+        <div class="flex items-center gap-gutter-md px-gutter-sm pt-gutter-xs">
+          <div class="w-8 h-8 rounded bg-primary-container border border-border flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">movie_edit</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-sidebar leading-tight">AI Content Studio</span>
+            <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">v2.4 · Studio</span>
+          </div>
+        </div>
+
+        <!-- Navigation -->
+        <nav aria-label="Điều hướng chính" class="flex flex-col gap-gutter-xl">
+          <!-- WORKSPACE -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-muted px-gutter-sm pb-gutter-xs">KHÔNG GIAN LÀM VIỆC</span>
+            <a href="../dashboard/Dashboard.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">space_dashboard</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Tổng quan</span>
+            </a>
+            <a href="../knowledge-studio/KnowledgeStudio.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Studio kiến thức</span>
+            </a>
+            <a href="../ai-film-studio/AiFilmStudio.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">theaters</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Studio phim AI</span>
+            </a>
+            <a href="../projects/Projects.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Dự án</span>
+            </a>
+          </div>
+
+          <!-- PRODUCTION -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-muted px-gutter-sm pb-gutter-xs">SẢN XUẤT</span>
+            <a href="../storyboard-studio/StoryboardStudio.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">view_carousel</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Studio phân cảnh</span>
+            </a>
+            <a href="../visual-studio/VisualStudio.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Studio hình ảnh</span>
+            </a>
+            <a href="../generation-center/GenerationCenter.html" class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Trung tâm tạo nội dung</span>
+              </span>
+              <!-- COMPONENT: badge-numeric -->
+              <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" aria-label="2 tác vụ đang chạy" class="inline-flex items-center justify-center min-w-[20px] h-5 px-gutter-xs rounded-full bg-primary-container text-on-primary-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+              </span>
+            </a>
+            <a href="../video-library/VideoLibrary.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded bg-elevated text-on-elevated border border-border">
+              <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">video_library</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Thư viện video</span>
+            </a>
+          </div>
+
+          <!-- CREATIVE LIBRARY -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-muted px-gutter-sm pb-gutter-xs">THƯ VIỆN SÁNG TẠO</span>
+            <a href="../video-reference-lab/VideoReferenceLab.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">science</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Phân tích video</span>
+            </a>
+            <a href="../video-analysis-report/VideoAnalysisReport.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bookmarks</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Thư viện tham khảo</span>
+            </a>
+            <a href="../creative-knowledge-base/CreativeKnowledgeBase.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">psychology</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Kho kiến thức sáng tạo</span>
+            </a>
+            <a href="../create-from-knowledge/CreateFromKnowledge.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">style</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Bộ sưu tập phong cách</span>
+            </a>
+          </div>
+
+          <!-- SYSTEM -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-muted px-gutter-sm pb-gutter-xs">HỆ THỐNG</span>
+            <a href="../ai-providers/AiProviders.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hub</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Nhà cung cấp AI</span>
+            </a>
+            <a href="../usage-costs/UsageCosts.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">monitoring</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Mức sử dụng &amp; chi phí</span>
+            </a>
+            <a href="../settings/Settings.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded text-on-surface-muted hover:bg-panel hover:text-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Cài đặt</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Sidebar Footer: Creator Profile -->
+      <div class="p-gutter-lg border-t border-border">
+        <div class="flex items-center gap-gutter-md p-gutter-sm rounded bg-panel border border-border">
+          <div class="w-8 h-8 rounded-full bg-primary-container border border-border flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary-container">MQ</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Minh Quân</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Đạo diễn · Gói Pro</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 flex flex-col min-w-0 bg-background">
+
+      <!-- Clean Top Navigation Bar -->
+      <header class="h-14 shrink-0 bg-sidebar border-b border-border px-page-margin flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">Sản xuất</span>
+          <span class="material-symbols-outlined text-on-surface-muted text-[16px]" aria-hidden="true">chevron_right</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Thư viện video</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <!-- Global Search -->
+          <div class="relative w-72 hidden md:block">
+            <span class="material-symbols-outlined text-on-surface-muted text-[16px] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+            <input type="search" placeholder="Tìm dự án, kịch bản, tài nguyên..." aria-label="Tìm kiếm trong không gian làm việc" class="w-full h-9 pl-9 pr-12 rounded bg-panel border border-border font-body text-body-sm text-on-surface placeholder:text-on-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus:border-primary">
+            <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">⌘K</span>
+          </div>
+
+          <!-- Engine Status Pill -->
+          <div class="hidden sm:flex items-center gap-gutter-sm px-gutter-md h-9 rounded bg-panel border border-border">
+            <!-- COMPONENT: badge-dot -->
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Hệ thống Render trực tuyến" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Hệ thống Render sẵn sàng</span>
+          </div>
+
+          <!-- Notifications -->
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Thông báo" class="inline-flex items-center justify-center w-9 h-9 rounded bg-panel text-on-surface-muted border border-border hover:bg-elevated hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Area -->
+      <main class="flex-1 p-page-margin grid grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- Left / Center Video Player & Collection (8 cols) -->
+        <div class="col-span-12 xl:col-span-8 flex flex-col gap-gutter-xl">
+
+          <!-- Page Header -->
+          <section class="flex flex-wrap items-center justify-between gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs">
+              <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">Thư viện video</h1>
+              <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted text-pretty">Xem lại, quản lý phiên bản và xuất bản các video đã hoàn thành lên YouTube hoặc TikTok.</p>
+            </div>
+
+            <div class="flex items-center gap-gutter-md shrink-0">
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-elevated text-on-elevated border border-border hover:bg-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">share</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Chia sẻ</span>
+              </button>
+
+              <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-primary text-on-primary hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity duration-state-change ease-state-change whitespace-nowrap shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">ios_share</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Xuất video</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Featured Video Player -->
+          <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-panel border border-border rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center gap-gutter-sm">
+                  <h2 id="featured-title" data-design-text-token="title-lg" class="font-headline text-title-lg text-on-panel">Vì Sao Rust Thay Thế C++ Trong Engine</h2>
+                  <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-success-container text-on-success-container whitespace-nowrap shrink-0">
+                    <span id="featured-status" data-design-text-token="label-sm" class="font-label text-label-sm">Hoàn thành</span>
+                  </span>
+                </div>
+                <span id="featured-meta" data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted tabular-nums">Video kiến thức · 12:18 · 4K 60fps · Cập nhật 2 giờ trước</span>
+              </div>
+            </header>
+
+            <!-- Video Player Frame -->
+            <div class="relative aspect-video rounded bg-background border border-border overflow-hidden">
+              <img id="featured-img" src="../assets/asset-e759efc9776575ce.png" alt="Trình phát video: Vì Sao Rust Thay Thế C++ Trong Engine" class="w-full h-full object-cover">
+              <div class="absolute inset-0 flex items-center justify-center">
+                <button type="button" aria-label="Phát video" class="w-14 h-14 rounded-full bg-background/90 border border-border text-on-surface flex items-center justify-center hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-[28px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+                </button>
+              </div>
+              <div class="absolute bottom-0 inset-x-0 px-gutter-lg py-gutter-sm bg-background/90 border-t border-border flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm">
+                  <span id="featured-time" data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface tabular-nums">04:12 / 12:18</span>
+                </div>
+                <div class="flex-1 h-1.5 rounded-full bg-panel overflow-hidden">
+                  <div class="h-full bg-primary rounded-full" style="width: 34%;"></div>
+                </div>
+                <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-secondary">4K · 60fps</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Filter Bar & Video Collection -->
+          <section aria-label="Danh sách video" class="flex flex-col gap-gutter-lg">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div role="tablist" aria-label="Lọc danh mục video" class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" role="tab" aria-selected="true" data-video-filter="all" class="px-gutter-md py-gutter-xs rounded bg-elevated text-on-elevated border border-primary font-label text-label-sm transition-colors duration-state-change ease-state-change">Tất cả (18)</button>
+                <button type="button" role="tab" aria-selected="false" data-video-filter="knowledge" class="px-gutter-md py-gutter-xs rounded bg-panel text-on-surface-muted border border-border hover:text-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">Video kiến thức (10)</button>
+                <button type="button" role="tab" aria-selected="false" data-video-filter="film" class="px-gutter-md py-gutter-xs rounded bg-panel text-on-surface-muted border border-border hover:text-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">Phim AI (8)</button>
+                <button type="button" role="tab" aria-selected="false" data-video-filter="exported" class="px-gutter-md py-gutter-xs rounded bg-panel text-on-surface-muted border border-border hover:text-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">Đã xuất (12)</button>
+              </div>
+              <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">Sắp xếp: Mới nhất</span>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch">
+              <!-- Video Card 1 (Active) -->
+              <article data-component-id="card-project" data-component-type="card" data-component-variant="project" data-video-card data-category="knowledge exported" data-title="Vì Sao Rust Thay Thế C++ Trong Engine" data-meta="Video kiến thức · 12:18 · 4K 60fps · Cập nhật 2 giờ trước" data-status="Hoàn thành" data-duration="04:12 / 12:18" data-img="../../images/vid_rust_engines.jpg" class="h-full bg-panel border-2 border-primary rounded-md overflow-hidden flex flex-col cursor-pointer">
+                <div class="relative aspect-video bg-background overflow-hidden">
+                  <img src="../assets/asset-e759efc9776575ce.png" alt="Vì Sao Rust Thay Thế C++ Trong Engine" class="w-full h-full object-cover">
+                  <div class="absolute bottom-gutter-sm right-gutter-sm px-gutter-xs py-0.5 rounded bg-background/90 border border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface tabular-nums">12:18</span>
+                  </div>
+                </div>
+                <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+                  <div class="flex flex-col gap-gutter-xs">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-panel">Vì Sao Rust Thay Thế C++ Trong Engine</h3>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">YouTube 16:9 · 4K 60fps</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">1,42 GB</span>
+                    <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-success-container text-on-success-container whitespace-nowrap shrink-0">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Hoàn thành</span>
+                    </span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Video Card 2 -->
+              <article data-component-id="card-project" data-component-type="card" data-component-variant="project" data-video-card data-category="film" data-title="Biên Niên Sử Kepler-186f (Teaser)" data-meta="Phim AI · 01:45 · 4K 24fps · 480 MB" data-status="Hoàn thành" data-duration="00:38 / 01:45" data-img="../../images/vid_kepler_teaser.jpg" class="h-full bg-panel border border-border rounded-md overflow-hidden flex flex-col hover:border-primary/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div class="relative aspect-video bg-background overflow-hidden">
+                  <img src="../assets/asset-0391dde7f8ac7fd6.png" alt="Biên Niên Sử Kepler-186f (Teaser)" class="w-full h-full object-cover">
+                  <div class="absolute bottom-gutter-sm right-gutter-sm px-gutter-xs py-0.5 rounded bg-background/90 border border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface tabular-nums">01:45</span>
+                  </div>
+                </div>
+                <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+                  <div class="flex flex-col gap-gutter-xs">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-panel">Biên Niên Sử Kepler-186f (Teaser)</h3>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Phim AI · 4K 24fps</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">480 MB</span>
+                    <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-success-container text-on-success-container whitespace-nowrap shrink-0">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Hoàn thành</span>
+                    </span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Video Card 3 -->
+              <article data-component-id="card-project" data-component-type="card" data-component-variant="project" data-video-card data-category="knowledge exported" data-title="5 Bí Quyết Ánh Sáng Cho Phim AI" data-meta="TikTok 9:16 · 00:58 · 1080p · 124 MB" data-status="Đã xuất" data-duration="00:22 / 00:58" data-img="../../images/vid_lighting_secrets.jpg" class="h-full bg-panel border border-border rounded-md overflow-hidden flex flex-col hover:border-primary/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div class="relative aspect-video bg-background overflow-hidden">
+                  <img src="../assets/asset-9da4d912adb0164e.png" alt="5 Bí Quyết Ánh Sáng Cho Phim AI" class="w-full h-full object-cover">
+                  <div class="absolute bottom-gutter-sm right-gutter-sm px-gutter-xs py-0.5 rounded bg-background/90 border border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface tabular-nums">00:58</span>
+                  </div>
+                </div>
+                <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+                  <div class="flex flex-col gap-gutter-xs">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-panel">5 Bí Quyết Ánh Sáng Cho Phim AI</h3>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">TikTok 9:16 · 1080p</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">124 MB</span>
+                    <span data-component-id="badge-secondary" data-component-type="badge" data-component-variant="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-secondary-container text-on-secondary-container whitespace-nowrap shrink-0">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Đã xuất</span>
+                    </span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Video Card 4 -->
+              <article data-component-id="card-project" data-component-type="card" data-component-variant="project" data-video-card data-category="film" data-title="Quỹ Đạo Neon: Tập 04 (Bản nháp)" data-meta="Phim AI · 04:15 · 2.39:1 · 24fps · 890 MB" data-status="Đang dựng" data-duration="01:15 / 04:15" data-img="../../images/proj_neon_orbit.jpg" class="h-full bg-panel border border-border rounded-md overflow-hidden flex flex-col hover:border-primary/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div class="relative aspect-video bg-background overflow-hidden">
+                  <img src="../assets/asset-6663a801178b5633.png" alt="Quỹ Đạo Neon: Tập 04 (Bản nháp)" class="w-full h-full object-cover">
+                  <div class="absolute bottom-gutter-sm right-gutter-sm px-gutter-xs py-0.5 rounded bg-background/90 border border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface tabular-nums">04:15</span>
+                  </div>
+                </div>
+                <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+                  <div class="flex flex-col gap-gutter-xs">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-panel">Quỹ Đạo Neon: Tập 04 (Bản nháp)</h3>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Phim AI · 2.39:1 · 24fps</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-border">
+                    <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">890 MB</span>
+                    <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-primary-container text-on-primary-container whitespace-nowrap shrink-0">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Đang dựng</span>
+                    </span>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Video Details & Export Inspector (4 cols) -->
+        <aside aria-label="Thông số kỹ thuật và xuất video" class="col-span-12 xl:col-span-4 flex flex-col gap-gutter-xl">
+
+          <!-- Technical Specs -->
+          <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-panel border border-border rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-panel text-balance">Thông số kỹ thuật</h2>
+              <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-secondary shrink-0">MP4 · H.264</span>
+            </header>
+
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <div class="p-gutter-md rounded bg-elevated border border-border flex flex-col gap-gutter-xs">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Độ phân giải</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-elevated tabular-nums">3840 × 2160</span>
+              </div>
+              <div class="p-gutter-md rounded bg-elevated border border-border flex flex-col gap-gutter-xs">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Khung hình</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-elevated tabular-nums">60fps</span>
+              </div>
+              <div class="p-gutter-md rounded bg-elevated border border-border flex flex-col gap-gutter-xs">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Dung lượng</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-elevated tabular-nums">1,42 GB</span>
+              </div>
+              <div class="p-gutter-md rounded bg-elevated border border-border flex flex-col gap-gutter-xs">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Âm thanh</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-elevated">AAC 320k</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Quick Export Channels -->
+          <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-panel border border-border rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-panel text-balance">Xuất &amp; Chia sẻ</h2>
+              <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-primary shrink-0">FFmpeg</span>
+            </header>
+
+            <div class="flex flex-col gap-gutter-md">
+              <div class="p-gutter-md rounded bg-elevated border border-border flex items-center justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-elevated">YouTube 16:9 · 4K</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Sẵn sàng xuất bản</span>
+                </div>
+                <button type="button" class="px-gutter-md py-gutter-xs rounded bg-primary text-on-primary font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change ease-state-change whitespace-nowrap shrink-0">Xuất</button>
+              </div>
+
+              <div class="p-gutter-md rounded bg-elevated border border-border flex items-center justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-elevated">TikTok / Shorts 9:16</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Cắt khung tự động AI</span>
+                </div>
+                <button type="button" class="px-gutter-md py-gutter-xs rounded bg-panel text-on-surface border border-border hover:bg-background font-label text-label-sm transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">Xuất</button>
+              </div>
+
+              <div class="p-gutter-md rounded bg-elevated border border-border flex items-center justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-elevated">Master ProRes 422</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Lưu trữ chất lượng gốc</span>
+                </div>
+                <button type="button" class="px-gutter-md py-gutter-xs rounded bg-panel text-on-surface border border-border hover:bg-background font-label text-label-sm transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">Xuất</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Storage Quota -->
+          <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-panel border border-border rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-panel text-balance">Dung lượng lưu trữ</h2>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">34%</span>
+            </header>
+
+            <div class="w-full h-2 rounded-full bg-background overflow-hidden">
+              <div class="h-full bg-secondary rounded-full" style="width: 34%;"></div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Đã dùng 68,4 GB / 200 GB</span>
+              <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-surface-muted">18 video</span>
+            </div>
+          </section>
+
+        </aside>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var filters = document.querySelectorAll('[data-video-filter]');
+      var cards = document.querySelectorAll('[data-video-card]');
+      var fTitle = document.getElementById('featured-title');
+      var fStatus = document.getElementById('featured-status');
+      var fMeta = document.getElementById('featured-meta');
+      var fImg = document.getElementById('featured-img');
+      var fTime = document.getElementById('featured-time');
+
+      filters.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = btn.getAttribute('data-video-filter');
+          filters.forEach(function (b) {
+            b.setAttribute('aria-selected', 'false');
+            b.className = 'px-gutter-md py-gutter-xs rounded bg-panel text-on-surface-muted border border-border hover:text-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change';
+          });
+          btn.setAttribute('aria-selected', 'true');
+          btn.className = 'px-gutter-md py-gutter-xs rounded bg-elevated text-on-elevated border border-primary font-label text-label-sm transition-colors duration-state-change ease-state-change';
+
+          cards.forEach(function (card) {
+            var cats = (card.getAttribute('data-category') || '').split(' ');
+            var match = key === 'all' || cats.indexOf(key) !== -1;
+            card.style.display = match ? '' : 'none';
+          });
+        });
+      });
+
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          cards.forEach(function (c) {
+            c.className = 'h-full bg-panel border border-border rounded-md overflow-hidden flex flex-col hover:border-primary/60 transition-colors duration-state-change ease-state-change cursor-pointer';
+          });
+          card.className = 'h-full bg-panel border-2 border-primary rounded-md overflow-hidden flex flex-col cursor-pointer';
+          if (fTitle) fTitle.textContent = card.getAttribute('data-title') || '';
+          if (fStatus) fStatus.textContent = card.getAttribute('data-status') || '';
+          if (fMeta) fMeta.textContent = card.getAttribute('data-meta') || '';
+          if (fTime) fTime.textContent = card.getAttribute('data-duration') || '';
+          if (fImg) {
+            fImg.src = card.getAttribute('data-img') || '';
+            fImg.alt = 'Trình phát video: ' + (card.getAttribute('data-title') || '');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
