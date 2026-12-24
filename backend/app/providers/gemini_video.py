@@ -16,6 +16,7 @@ from app.providers.base import (
     StructuredGenerationResult,
     VideoAnalysisProvider,
 )
+from app.providers.cost_guard import assert_gemini_call_allowed
 
 logger = logging.getLogger("ai_content_studio.providers.gemini_video")
 
@@ -67,6 +68,8 @@ class GeminiVideoAnalysisProvider(VideoAnalysisProvider):
                 retryable=False,
                 status_code=400,
             )
+        # Fail-closed FREE_ONLY guard: runs before the SDK is imported or any file is uploaded.
+        assert_gemini_call_allowed("Gemini Video Analysis API")
         from google import genai
 
         return genai.Client(api_key=api_key)

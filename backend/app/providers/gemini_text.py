@@ -16,6 +16,7 @@ from app.providers.base import (
     StructuredGenerationResult,
     TextGenerationProvider,
 )
+from app.providers.cost_guard import assert_gemini_call_allowed
 
 logger = logging.getLogger("ai_content_studio.providers.gemini")
 
@@ -56,7 +57,7 @@ class GeminiTextProvider(TextGenerationProvider):
     def is_configured(self) -> bool:
         return bool(self._resolve_api_key())
 
-    def _build_client(self) -> Any:
+    def _build_client(self, *, billable: bool = True) -> Any:
         api_key = self._resolve_api_key()
         if not api_key:
             raise ProviderError(
@@ -68,6 +69,9 @@ class GeminiTextProvider(TextGenerationProvider):
                 retryable=False,
                 status_code=400,
             )
+        if billable:
+            # Fail-closed FREE_ONLY guard: runs before the SDK is imported or any request is sent.
+            assert_gemini_call_allowed("Gemini Text API")
         try:
             from google import genai
         except ImportError as exc:
@@ -231,7 +235,8 @@ class GeminiTextProvider(TextGenerationProvider):
 
         start = time.perf_counter()
         try:
-            client = self._build_client()
+            # models.list() is a metadata call and is not billed per token.
+            client = self._build_client(billable=False)
             available: list[str] = []
             for m in client.models.list():
                 name = getattr(m, "name", None)

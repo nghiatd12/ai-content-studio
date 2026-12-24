@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     allow_paid_providers: bool = Field(default=False)
     allow_paid_api_calls: bool = Field(default=False)
     enable_auto_billing: bool = Field(default=False)
+    # Gemini text / video-analysis billing declaration: FREE_TIER | PAID | UNKNOWN.
+    # UNKNOWN (default) is treated as billable and blocked while FREE_ONLY is active.
+    gemini_billing_tier: str = Field(default="UNKNOWN")
     local_piper_model_path: str | None = Field(default=None)
 
     worker_poll_interval_seconds: float = Field(default=2.0)
