@@ -8,8 +8,8 @@ import subprocess
 import uuid
 import xml.etree.ElementTree as ET
 from io import BytesIO
-from pathlib import Path
-from typing import Any
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, get_args
 
 import numpy as np
 from fastapi import HTTPException, UploadFile
@@ -24,6 +24,7 @@ from app.models.entities import Project
 from app.models.reference import Asset
 from app.models.storyboard import ProjectBible, Scene
 from app.schemas.creative_asset import (
+    AssetRoleLiteral,
     CreativeAssetMetadataUpdate,
     CreativeAssetOut,
     CreativeAssetStudioWorkspaceOut,
@@ -37,6 +38,52 @@ from app.schemas.creative_asset import (
     SvgColorEditRequest,
     SvgExportPngRequest,
 )
+
+ALLOWED_ASSET_ROLES: frozenset[str] = frozenset(get_args(AssetRoleLiteral))
+
+
+def normalize_asset_role(raw: str | None) -> str:
+    """Return the canonical asset_role or reject it.
+
+    asset_role is used to build a filename, so only exact allowlisted values
+    are accepted (case-insensitive). Anything else, including path fragments
+    such as ``../``, ``..\\``, drive letters or separators, is rejected.
+    """
+    value = (raw or "").strip().upper()
+    if value not in ALLOWED_ASSET_ROLES:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Vai trò tài sản (asset_role) không hợp lệ. Giá trị cho phép: "
+                + ", ".join(sorted(ALLOWED_ASSET_ROLES))
+                + "."
+            ),
+        )
+    return value
+
+
+def resolve_path_inside(base_dir: Path, filename: str, storage_root: Path) -> Path:
+    """Join one plain filename to base_dir and prove the result stays inside it.
+
+    Rejects empty names, ``.``/``..``, POSIX or Windows separators, absolute
+    paths, drive letters, UNC paths, NUL bytes and anything that resolves
+    outside base_dir or storage_root (including via symlinks).
+    """
+    bad_request = HTTPException(status_code=400, detail="Tên tệp đích không hợp lệ.")
+    if not filename or filename in {".", ".."} or "\x00" in filename:
+        raise bad_request
+    if "/" in filename or "\\" in filename or ":" in filename:
+        raise bad_request
+    win = PureWindowsPath(filename)
+    if PurePosixPath(filename).is_absolute() or win.is_absolute() or win.drive or win.anchor:
+        raise bad_request
+
+    base_resolved = base_dir.resolve()
+    root_resolved = storage_root.resolve()
+    candidate = (base_resolved / filename).resolve()
+    if candidate.parent != base_resolved or not candidate.is_relative_to(root_resolved):
+        raise bad_request
+    return candidate
 
 ORIGIN_BADGES_VI: dict[str, str] = {
     "IMPORTED_AI_IMAGE": "Ảnh AI nhập thủ công (Raster)",
@@ -524,6 +571,7 @@ def _store_bytes_as_creative_asset(
     version_no: int = 1,
 ) -> CreativeAsset:
     _ensure_project(db, project_id)
+    asset_role = normalize_asset_role(asset_role)
     ext = Path(filename).suffix.lower() or ".png"
     if ext not in ALLOWED_IMAGE_EXTS:
         raise HTTPException(status_code=400, detail=f"Định dạng không hỗ trợ ({ext}). Chỉ hỗ trợ PNG, JPG, WEBP, SVG.")
@@ -544,7 +592,7 @@ def _store_bytes_as_creative_asset(
     dest_dir = ensure_project_storage(project_id) / "images" / "creative_assets"
     dest_dir.mkdir(parents=True, exist_ok=True)
     safe_name = f"{asset_role.lower()}_{uuid.uuid4().hex[:10]}{ext}"
-    dest_path = dest_dir / safe_name
+    dest_path = resolve_path_inside(dest_dir, safe_name, storage_root)
     dest_path.write_bytes(raw)
     sha = hashlib.sha256(raw).hexdigest()
 
