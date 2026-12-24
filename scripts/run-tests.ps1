@@ -15,17 +15,23 @@ foreach ($p in $extraPaths) {
     }
 }
 
-Write-Host "[1/3] Kiểm tra Alembic migration..." -ForegroundColor Cyan
+Write-Host "[1/4] Kiểm tra Alembic migration..." -ForegroundColor Cyan
 Push-Location "backend"
 & .\.venv\Scripts\alembic.exe upgrade head
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
 
-Write-Host "[2/3] Chạy pytest backend..." -ForegroundColor Cyan
+Write-Host "[2/4] Chạy pytest backend..." -ForegroundColor Cyan
 & .\.venv\Scripts\pytest.exe -v
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
 Pop-Location
 
-Write-Host "[3/3] Kiểm tra TypeScript & Build frontend..." -ForegroundColor Cyan
+Write-Host "[3/4] Kiểm tra TypeScript gói Remotion (M10)..." -ForegroundColor Cyan
+Push-Location "remotion"
+& npm.cmd run typecheck
+if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+Pop-Location
+
+Write-Host "[4/4] Kiểm tra TypeScript & Build frontend..." -ForegroundColor Cyan
 Push-Location "frontend"
 & npm.cmd run typecheck
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }

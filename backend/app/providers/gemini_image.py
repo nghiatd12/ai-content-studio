@@ -75,6 +75,16 @@ class GeminiImageProvider(ImageGenerationProvider):
                 retryable=False,
                 status_code=400,
             )
+        if get_settings().is_free_only_audio:
+            raise ProviderError(
+                code="PAID_API_BLOCKED_FREE_ONLY",
+                message=(
+                    "Đã chặn Gemini Image API vì hệ thống đang ở chế độ FREE_ONLY (ALLOW_PAID_API_CALLS=false). "
+                    "Hãy dùng LocalAssetProvider (0 USD) hoặc nhập ảnh thủ công từ Google Flow / Google AI Studio."
+                ),
+                retryable=False,
+                status_code=403,
+            )
         try:
             from google import genai
         except ImportError as exc:

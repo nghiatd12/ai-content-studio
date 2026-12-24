@@ -34,6 +34,12 @@ class ContentMode(str, enum.Enum):
     CREATIVE_STORYTELLING = "CREATIVE_STORYTELLING"
 
 
+class AudioMode(str, enum.Enum):
+    MUSIC_VIDEO = "MUSIC_VIDEO"
+    NARRATION = "NARRATION"
+    HYBRID = "HYBRID"
+
+
 class PlatformType(str, enum.Enum):
     YOUTUBE = "YOUTUBE"
     TIKTOK = "TIKTOK"

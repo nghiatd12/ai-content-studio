@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.models.enums import (
+    AudioMode,
     ContentMode,
     PlatformType,
     ProjectStatus,
@@ -70,6 +71,7 @@ class ProjectCreate(BaseModel):
     aspect_ratio: str = Field(default="16:9", max_length=16)
     target_duration_sec: int = Field(default=300, ge=15, le=7200)
     language: str = Field(default="vi", max_length=32)
+    audio_mode: AudioMode = Field(default=AudioMode.NARRATION)
     brief: CreativeBriefInput | None = None
 
 
@@ -80,6 +82,7 @@ class ProjectUpdate(BaseModel):
     aspect_ratio: str | None = Field(default=None, max_length=16)
     target_duration_sec: int | None = Field(default=None, ge=15, le=7200)
     language: str | None = Field(default=None, max_length=32)
+    audio_mode: AudioMode | None = None
     status: ProjectStatus | None = None
     brief: CreativeBriefInput | None = None
 
@@ -94,6 +97,7 @@ class ProjectListItem(APIModel):
     aspect_ratio: str
     target_duration_sec: int
     language: str
+    audio_mode: str = AudioMode.NARRATION.value
     created_at: datetime
     updated_at: datetime
     topic: str = ""
@@ -125,6 +129,7 @@ class ProjectDetailResponse(APIModel):
     aspect_ratio: str
     target_duration_sec: int
     language: str
+    audio_mode: str = AudioMode.NARRATION.value
     created_at: datetime
     updated_at: datetime
     brief: CreativeBriefResponse | None = None

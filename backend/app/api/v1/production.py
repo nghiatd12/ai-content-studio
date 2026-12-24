@@ -48,10 +48,32 @@ from app.schemas.production import (
     VideoTakeUpdateRequest,
     VideoWorkspaceResponse,
 )
+from app.schemas.music import (
+    ApproveMusicStepRequest,
+    GenerateLyricsRequest,
+    GenerateMusicRequest,
+    ManualMusicHandoffResponse,
+    MusicStudioWorkspaceResponse,
+    PasteLyricsRequest,
+    SongProjectResponse,
+    UpdateAudioModeRequest,
+    UpdateLyricsRequest,
+    UpdateTimelineRequest,
+)
+from app.schemas.remotion import (
+    RemotionApproveRequest,
+    RemotionCompositionRecordResponse,
+    RemotionGenerateConfigRequest,
+    RemotionRenderRequest,
+    RemotionUpdateRequest,
+    RemotionWorkspaceResponse,
+)
 from app.services import (
     backup_service,
     film_service,
     google_flow_bridge,
+    music_studio_service,
+    remotion_service,
     render_service,
     video_take_service,
 )
@@ -72,7 +94,10 @@ def _handle_error(exc: Exception) -> HTTPException:
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, RuntimeError):
         return HTTPException(status_code=500, detail=str(exc))
-    return HTTPException(status_code=500, detail="Lỗi hệ thống trong quá trình xử lý sản xuất.")
+    return HTTPException(
+        status_code=500,
+        detail=f"Lỗi hệ thống trong quá trình xử lý sản xuất ({type(exc).__name__}: {exc}).",
+    )
 
 
 # ==================== M6: Video Takes & Google Flow Handoff ====================
@@ -553,3 +578,292 @@ def api_cleanup_temp() -> TempCleanupResponse:
 @router.get("/system/diagnostics", response_model=DiagnosticsResponse)
 def api_get_diagnostics(db: Session = Depends(get_db)) -> DiagnosticsResponse:
     return backup_service.get_diagnostics(db)
+
+
+# ==================== M10: Remotion Video Production Engine ====================
+
+
+@router.get("/projects/{project_id}/remotion", response_model=RemotionWorkspaceResponse)
+def api_get_remotion_workspace(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> RemotionWorkspaceResponse:
+    try:
+        return remotion_service.get_remotion_workspace(db, project_id)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/remotion/generate-config",
+    response_model=RemotionCompositionRecordResponse,
+)
+def api_generate_remotion_config(
+    project_id: str,
+    payload: RemotionGenerateConfigRequest,
+    db: Session = Depends(get_db),
+    text_provider: TextGenerationProvider = Depends(get_text_provider_dep),
+) -> RemotionCompositionRecordResponse:
+    try:
+        return remotion_service.generate_motion_config(db, project_id, payload, text_provider)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.put(
+    "/projects/{project_id}/remotion",
+    response_model=RemotionCompositionRecordResponse,
+)
+def api_save_remotion_composition(
+    project_id: str,
+    payload: RemotionUpdateRequest,
+    db: Session = Depends(get_db),
+) -> RemotionCompositionRecordResponse:
+    try:
+        return remotion_service.save_motion_composition(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/remotion/approve",
+    response_model=RemotionCompositionRecordResponse,
+)
+def api_approve_remotion_composition(
+    project_id: str,
+    payload: RemotionApproveRequest,
+    db: Session = Depends(get_db),
+) -> RemotionCompositionRecordResponse:
+    try:
+        return remotion_service.approve_motion_composition(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/remotion/upload-footage",
+    response_model=RemotionCompositionRecordResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def api_upload_remotion_footage(
+    project_id: str,
+    scene_id: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> RemotionCompositionRecordResponse:
+    try:
+        return remotion_service.upload_real_footage_for_scene(db, project_id, scene_id, file)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/remotion/render",
+    response_model=RenderOutputResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def api_render_remotion_video(
+    project_id: str,
+    payload: RemotionRenderRequest,
+    db: Session = Depends(get_db),
+) -> RenderOutputResponse:
+    try:
+        return remotion_service.execute_remotion_render(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+# ==================== Audio System Update: Singing, Lyrics & Music Timeline ====================
+
+
+@router.get("/projects/{project_id}/music-studio", response_model=MusicStudioWorkspaceResponse)
+def api_get_music_studio(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.get_music_studio_workspace(db, project_id)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.patch("/projects/{project_id}/audio-mode", response_model=MusicStudioWorkspaceResponse)
+def api_update_audio_mode(
+    project_id: str,
+    payload: UpdateAudioModeRequest,
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.update_project_audio_mode(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/generate-lyrics",
+    response_model=SongProjectResponse,
+)
+def api_generate_song_lyrics(
+    project_id: str,
+    payload: GenerateLyricsRequest,
+    db: Session = Depends(get_db),
+    text_provider: TextGenerationProvider = Depends(get_text_provider_dep),
+) -> SongProjectResponse:
+    try:
+        return music_studio_service.generate_song_lyrics(db, project_id, payload, text_provider)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.put("/projects/{project_id}/music-studio/lyrics", response_model=SongProjectResponse)
+def api_update_song_lyrics(
+    project_id: str,
+    payload: UpdateLyricsRequest,
+    db: Session = Depends(get_db),
+) -> SongProjectResponse:
+    try:
+        return music_studio_service.update_song_lyrics(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/approve-lyrics",
+    response_model=SongProjectResponse,
+)
+def api_approve_song_lyrics(
+    project_id: str,
+    payload: ApproveMusicStepRequest,
+    db: Session = Depends(get_db),
+) -> SongProjectResponse:
+    try:
+        return music_studio_service.approve_song_lyrics(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/generate-music",
+    response_model=MusicStudioWorkspaceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def api_generate_song_audio(
+    project_id: str,
+    payload: GenerateMusicRequest,
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.generate_song_audio(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/import-music",
+    response_model=MusicStudioWorkspaceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def api_import_song_audio(
+    project_id: str,
+    file: UploadFile = File(...),
+    audio_role: str = Form(default="SONG_FULL"),
+    title: str | None = Form(default=None),
+    rights_note: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.import_song_audio(
+            db,
+            project_id,
+            file,
+            audio_role=audio_role,
+            title=title,
+            rights_note=rights_note,
+        )
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/approve-music",
+    response_model=MusicStudioWorkspaceResponse,
+)
+def api_approve_song_music(
+    project_id: str,
+    payload: ApproveMusicStepRequest,
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.approve_song_music(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/analyze-timeline",
+    response_model=MusicStudioWorkspaceResponse,
+)
+def api_analyze_music_timeline(
+    project_id: str,
+    track_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.analyze_track_timeline(db, project_id, track_id=track_id)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.put(
+    "/projects/{project_id}/music-studio/timeline",
+    response_model=MusicStudioWorkspaceResponse,
+)
+def api_update_music_timeline(
+    project_id: str,
+    payload: UpdateTimelineRequest,
+    db: Session = Depends(get_db),
+) -> MusicStudioWorkspaceResponse:
+    try:
+        return music_studio_service.update_music_timeline(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/projects/{project_id}/music-studio/sync-to-remotion")
+def api_sync_music_to_remotion(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> dict:
+    try:
+        return music_studio_service.sync_music_to_remotion(db, project_id)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/build-handoff",
+    response_model=ManualMusicHandoffResponse,
+)
+def api_build_manual_music_handoff(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> ManualMusicHandoffResponse:
+    try:
+        return music_studio_service.build_manual_handoff(db, project_id)
+    except Exception as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/projects/{project_id}/music-studio/paste-lyrics",
+    response_model=SongProjectResponse,
+)
+def api_paste_structured_lyrics(
+    project_id: str,
+    payload: PasteLyricsRequest,
+    db: Session = Depends(get_db),
+) -> SongProjectResponse:
+    try:
+        return music_studio_service.paste_structured_lyrics(db, project_id, payload)
+    except Exception as exc:
+        raise _handle_error(exc) from exc

@@ -99,6 +99,13 @@ export function VideoLibraryPage() {
               <span>Làm mới</span>
             </button>
             <Link
+              to="/generation-center?tab=remotion_studio"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-secondary-container text-on-secondary-container border border-secondary/40 font-label text-label-md hover:opacity-90"
+            >
+              <Icon name="animation" className="text-[18px]" />
+              <span>Remotion Studio (M10)</span>
+            </Link>
+            <Link
               to="/generation-center?tab=audio_render"
               className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary font-label text-label-lg hover:opacity-90"
             >
@@ -136,6 +143,9 @@ export function VideoLibraryPage() {
                       <h2 className="font-headline text-title-lg text-on-panel">{featured.title}</h2>
                       <Badge tone={featured.status === 'SUCCEEDED' ? 'success' : 'error'}>
                         {featured.status === 'SUCCEEDED' ? 'Hoàn thành' : 'Lỗi render'}
+                      </Badge>
+                      <Badge tone={featured.render_engine === 'REMOTION' ? 'secondary' : 'neutral'}>
+                        {featured.render_engine === 'REMOTION' ? 'Remotion M10' : 'FFmpeg M7'}
                       </Badge>
                       {featured.upscaled && <Badge tone="warning">Có Upscale</Badge>}
                     </div>

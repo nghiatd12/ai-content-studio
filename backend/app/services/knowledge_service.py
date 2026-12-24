@@ -185,6 +185,7 @@ def list_projects(
                 aspect_ratio=p.aspect_ratio,
                 target_duration_sec=p.target_duration_sec,
                 language=p.language,
+                audio_mode=getattr(p, "audio_mode", "NARRATION") or "NARRATION",
                 created_at=p.created_at,
                 updated_at=p.updated_at,
                 topic=brief.topic if brief else "",
@@ -209,6 +210,7 @@ def create_project(db: Session, payload: ProjectCreate) -> Project:
         aspect_ratio=payload.aspect_ratio,
         target_duration_sec=payload.target_duration_sec,
         language=payload.language,
+        audio_mode=payload.audio_mode.value,
     )
     db.add(project)
     db.flush()
@@ -257,6 +259,8 @@ def update_project(db: Session, project: Project, payload: ProjectUpdate) -> Pro
         project.target_duration_sec = payload.target_duration_sec
     if payload.language is not None:
         project.language = payload.language
+    if payload.audio_mode is not None:
+        project.audio_mode = payload.audio_mode.value
 
     if payload.brief is not None:
         brief = project.brief
@@ -320,6 +324,7 @@ def serialize_project_detail(project: Project) -> ProjectDetailResponse:
         aspect_ratio=project.aspect_ratio,
         target_duration_sec=project.target_duration_sec,
         language=project.language,
+        audio_mode=getattr(project, "audio_mode", "NARRATION") or "NARRATION",
         created_at=project.created_at,
         updated_at=project.updated_at,
         brief=project.brief,

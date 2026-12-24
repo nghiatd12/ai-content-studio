@@ -183,6 +183,8 @@ class VideoAnalysis(Base):
         JSON, nullable=False, default=dict
     )
     report_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    video_md_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    shot_breakdown_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     overall_confidence_label: Mapped[str] = mapped_column(
         String(32), nullable=False, default="OBSERVED"
     )

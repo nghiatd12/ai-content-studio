@@ -38,13 +38,23 @@ class Settings(BaseSettings):
     gemini_image_model: str = Field(default="gemini-3.1-flash-lite-image")
     gemini_veo_model: str = Field(default="veo-3.1-fast-generate-preview")
     gemini_tts_model: str = Field(default="gemini-3.8-flash-tts")
+    gemini_lyria_model: str = Field(default="lyria-3.5")
 
     max_reference_upload_mb: int = Field(default=512)
     max_keyframes_per_video: int = Field(default=16)
 
     kling_access_key: str | None = Field(default=None)
     kling_secret_key: str | None = Field(default=None)
+    elevenlabs_api_key: str | None = Field(default=None)
+    mureka_api_key: str | None = Field(default=None)
     google_cloud_tts_credentials: str | None = Field(default=None)
+
+    # Strict Free-Only Audio Policy (zero unexpected API billing)
+    audio_mode: str = Field(default="FREE_ONLY")
+    allow_paid_providers: bool = Field(default=False)
+    allow_paid_api_calls: bool = Field(default=False)
+    enable_auto_billing: bool = Field(default=False)
+    local_piper_model_path: str | None = Field(default=None)
 
     worker_poll_interval_seconds: float = Field(default=2.0)
     max_generation_retries: int = Field(default=2)
@@ -53,6 +63,14 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def is_free_only_audio(self) -> bool:
+        return (
+            self.audio_mode.strip().upper() == "FREE_ONLY"
+            or not self.allow_paid_providers
+            or not self.allow_paid_api_calls
+        )
 
     @property
     def resolved_storage_root(self) -> Path:

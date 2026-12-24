@@ -1,14 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiClientError } from '../api/client';
+import { MusicLyricsStudioPanel } from '../components/audio/MusicLyricsStudioPanel';
+import { VietnameseVoiceStudioPanel } from '../components/audio/VietnameseVoiceStudioPanel';
+import { FreeCreativeAssetStudioPanel } from '../components/creative_assets/FreeCreativeAssetStudioPanel';
+import { Explainer2DStudioPanel } from '../components/explainer_2d/Explainer2DStudioPanel';
+import { FilmmakingPipelinePanel } from '../components/filmmaking/FilmmakingPipelinePanel';
+import { FlatVectorMusicVideoPanel } from '../components/flat_vector/FlatVectorMusicVideoPanel';
 import { GoogleFlowBridgePanel } from '../components/flow/GoogleFlowBridgePanel';
+import { RemotionStudioPanel } from '../components/remotion/RemotionStudioPanel';
+import { VisualDiversityStudioPanel } from '../components/visual_diversity/VisualDiversityStudioPanel';
 import type {
   AudioRenderWorkspaceData,
   FlowBridgeWorkspaceData,
   FlowHandoffExportData,
   GenerationJob,
   HealthResponse,
+  MusicStudioWorkspaceData,
   ProjectListItem,
+  RemotionWorkspaceData,
   RenderEstimateData,
   VideoTakeItem,
   VideoWorkspaceData,
@@ -23,7 +33,19 @@ import {
   Panel,
 } from '../components/ui/Primitives';
 
-type CenterTab = 'flow_bridge' | 'video_takes' | 'audio_render' | 'jobs';
+type CenterTab =
+  | 'creative_assets_free'
+  | 'voice_studio_local'
+  | 'explainer_2d'
+  | 'visual_diversity'
+  | 'flat_vector_mv'
+  | 'remotion_studio'
+  | 'filmmaking_3d'
+  | 'music_studio'
+  | 'flow_bridge'
+  | 'video_takes'
+  | 'audio_render'
+  | 'jobs';
 
 function formatMs(ms: number | null): string {
   if (!ms || ms <= 0) return '00:00';
@@ -35,7 +57,7 @@ export function GenerationCenterPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as CenterTab | null) ?? 'flow_bridge';
   const [activeTab, setActiveTab] = useState<CenterTab>(
-    ['flow_bridge', 'video_takes', 'audio_render', 'jobs'].includes(initialTab)
+    ['creative_assets_free', 'voice_studio_local', 'explainer_2d', 'visual_diversity', 'flat_vector_mv', 'remotion_studio', 'filmmaking_3d', 'music_studio', 'flow_bridge', 'video_takes', 'audio_render', 'jobs'].includes(initialTab)
       ? initialTab
       : 'flow_bridge',
   );
@@ -49,6 +71,10 @@ export function GenerationCenterPage() {
 
   // Google Flow Bridge (Primary Google AI Pro Workflow)
   const [flowWs, setFlowWs] = useState<FlowBridgeWorkspaceData | null>(null);
+
+  // M10 Remotion Motion Studio & Music Studio
+  const [remotionWs, setRemotionWs] = useState<RemotionWorkspaceData | null>(null);
+  const [musicWs, setMusicWs] = useState<MusicStudioWorkspaceData | null>(null);
 
   // M6 Video Takes state
   const [videoWs, setVideoWs] = useState<VideoWorkspaceData | null>(null);
@@ -101,14 +127,18 @@ export function GenerationCenterPage() {
 
   const loadProjectProductionData = async (pid: string) => {
     if (!pid) return;
-    const [fws, vws, aws] = await Promise.all([
+    const [fws, vws, aws, rws, mws] = await Promise.all([
       api.getFlowBridgeWorkspace(pid),
       api.getVideoWorkspace(pid),
       api.getAudioRenderWorkspace(pid),
+      api.getRemotionWorkspace(pid),
+      api.getMusicStudioWorkspace(pid),
     ]);
     setFlowWs(fws);
     setVideoWs(vws);
     setAudioWs(aws);
+    setRemotionWs(rws);
+    setMusicWs(mws);
     const firstScene = vws.scenes[0] ?? null;
     setSelectedSceneId((prev) =>
       prev && vws.scenes.some((s) => s.id === prev) ? prev : firstScene?.id ?? '',
@@ -445,6 +475,14 @@ export function GenerationCenterPage() {
       <Panel className="p-2 flex flex-wrap items-center gap-2">
         {(
           [
+            ['creative_assets_free', 'Kho Tài Nguyên Miễn Phí (Ảnh/SVG)', 'image'],
+            ['voice_studio_local', 'Giọng Đọc Việt Cục Bộ (Local CPU)', 'record_voice_over'],
+            ['explainer_2d', 'Giải Thích 2D (M11.1)', 'layers'],
+            ['visual_diversity', 'Chất Lượng & Đa Dạng Thị Giác (M10.4)', 'auto_awesome'],
+            ['flat_vector_mv', 'Studio MV Hoạt Hình (M10.3)', 'palette'],
+            ['remotion_studio', 'Remotion Studio (M10)', 'animation'],
+            ['filmmaking_3d', 'Phim 3D & Phụ đề (Three.js)', 'deployed_code'],
+            ['music_studio', 'Âm nhạc & Lời bài hát', 'music_note'],
             ['flow_bridge', 'Google Flow Bridge (Google AI Pro)', 'move_up'],
             ['video_takes', 'Video API trả phí (Veo / Kling)', 'videocam'],
             ['audio_render', 'Âm thanh, Phụ đề & Render FFmpeg (M7)', 'graphic_eq'],
@@ -485,6 +523,169 @@ export function GenerationCenterPage() {
 
       {loading ? (
         <LoadingCard label="Đang tải Trung tâm tạo nội dung..." />
+      ) : activeTab === 'creative_assets_free' ? (
+        !selectedProjectId ? (
+          <EmptyState
+            icon="image"
+            title="Chưa chọn dự án cho Kho Tài Nguyên Miễn Phí"
+            description="Hãy chọn hoặc tạo một dự án để tạo prompt ảnh miễn phí, nhập ảnh/SVG Inkscape/Krita và quản lý Character & Environment Studio."
+          />
+        ) : (
+          <FreeCreativeAssetStudioPanel
+            projectId={selectedProjectId}
+            projectTitle={projects.find((p) => p.id === selectedProjectId)?.title ?? 'Dự án'}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'voice_studio_local' ? (
+        !selectedProjectId ? (
+          <EmptyState
+            icon="record_voice_over"
+            title="Chưa chọn dự án cho Studio Giọng Đọc Việt Cục Bộ"
+            description="Hãy chọn hoặc tạo một dự án để tạo giọng thuyết minh tiếng Việt hoàn toàn cục bộ trên CPU bằng KorvaTTS / ZeroTTS."
+          />
+        ) : (
+          <VietnameseVoiceStudioPanel
+            projectId={selectedProjectId}
+            projectTitle={projects.find((p) => p.id === selectedProjectId)?.title ?? 'Dự án'}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'explainer_2d' ? (
+        !selectedProjectId ? (
+          <EmptyState
+            icon="layers"
+            title="Chưa chọn dự án cho Studio Giải Thích 2D (M11.1)"
+            description="Hãy chọn hoặc tạo một dự án để dựng video giải thích quy trình 2D có mặt cắt cutaway và phụ đề highlight từng từ."
+          />
+        ) : (
+          <Explainer2DStudioPanel
+            projectId={selectedProjectId}
+            projectTitle={projects.find((p) => p.id === selectedProjectId)?.title ?? 'Dự án'}
+            remotionWs={remotionWs}
+            onRefresh={async () => {
+              await Promise.all([loadProjectProductionData(selectedProjectId), loadJobsAndHealth()]);
+            }}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'visual_diversity' ? (
+        !selectedProjectId ? (
+          <EmptyState
+            icon="auto_awesome"
+            title="Chưa chọn dự án cho Studio Chất Lượng & Đa Dạng Thị Giác (M10.4)"
+            description="Hãy chọn hoặc tạo một dự án để trải nghiệm 8 phong cách thị giác, Creative Director Brief, Cổng duyệt 3 ứng viên Keyframe và Visual QA."
+          />
+        ) : (
+          <VisualDiversityStudioPanel
+            projectId={selectedProjectId}
+            projectTitle={projects.find((p) => p.id === selectedProjectId)?.title ?? 'Dự án'}
+            remotionWs={remotionWs}
+            onRefresh={async () => {
+              await Promise.all([loadProjectProductionData(selectedProjectId), loadJobsAndHealth()]);
+            }}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'flat_vector_mv' ? (
+        !selectedProjectId ? (
+          <EmptyState
+            icon="palette"
+            title="Chưa chọn dự án cho Studio MV Hoạt Hình Phẳng"
+            description="Hãy chọn hoặc tạo một dự án để thiết kế MV hoạt hình phẳng 2D với chữ động tiếng Việt (1920×1080 & 1080×1920)."
+          />
+        ) : (
+          <FlatVectorMusicVideoPanel
+            projectId={selectedProjectId}
+            projectTitle={projects.find((p) => p.id === selectedProjectId)?.title ?? 'Dự án'}
+            remotionWs={remotionWs}
+            onRefresh={async () => {
+              await Promise.all([loadProjectProductionData(selectedProjectId), loadJobsAndHealth()]);
+            }}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'remotion_studio' ? (
+        !remotionWs ? (
+          <EmptyState
+            icon="animation"
+            title="Chưa có dự án nào cho Remotion Motion Studio"
+            description="Hãy tạo dự án và phân cảnh trong Studio kiến thức hoặc Studio phân cảnh để dựng video bằng Remotion."
+            action={
+              <Link
+                to="/storyboard-studio"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg"
+              >
+                <Icon name="view_carousel" className="text-[18px]" />
+                <span>Mở Studio phân cảnh</span>
+              </Link>
+            }
+          />
+        ) : (
+          <RemotionStudioPanel
+            workspace={remotionWs}
+            onRefresh={async () => {
+              await Promise.all([loadProjectProductionData(selectedProjectId), loadJobsAndHealth()]);
+            }}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'filmmaking_3d' ? (
+        !selectedProjectId ? (
+          <EmptyState
+            icon="deployed_code"
+            title="Chưa chọn dự án cho Filmmaking 3D & Caption Engine"
+            description="Hãy chọn hoặc tạo một dự án để dùng Style Blueprint, Caption Engine (words.json / captions.ass) và Render 2 bản Three.js + Remotion."
+          />
+        ) : (
+          <FilmmakingPipelinePanel
+            projectId={selectedProjectId}
+            projectTitle={projects.find((p) => p.id === selectedProjectId)?.title ?? 'Dự án'}
+            onRefresh={async () => {
+              await Promise.all([loadProjectProductionData(selectedProjectId), loadJobsAndHealth()]);
+            }}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+          />
+        )
+      ) : activeTab === 'music_studio' ? (
+        !musicWs ? (
+          <EmptyState
+            icon="music_note"
+            title="Chưa có dự án nào cho Studio Âm nhạc & Lời bài hát"
+            description="Hãy tạo dự án mới với chế độ Video ca nhạc, Video thuyết minh hoặc Video kết hợp."
+            action={
+              <Link
+                to="/knowledge-studio?new=1"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg"
+              >
+                <Icon name="add" className="text-[18px]" />
+                <span>Tạo dự án mới</span>
+              </Link>
+            }
+          />
+        ) : (
+          <MusicLyricsStudioPanel
+            workspace={musicWs}
+            onRefresh={async () => {
+              await Promise.all([loadProjectProductionData(selectedProjectId), loadJobsAndHealth()]);
+            }}
+            onSuccess={(msg) => setSuccessMsg(msg)}
+            onGoToRemotion={() => {
+              setActiveTab('remotion_studio');
+              setSearchParams({
+                tab: 'remotion_studio',
+                ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
+              });
+            }}
+            onGoToNarration={() => {
+              setActiveTab('audio_render');
+              setSearchParams({
+                tab: 'audio_render',
+                ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
+              });
+            }}
+          />
+        )
       ) : activeTab === 'flow_bridge' ? (
         /* ==================== PRIMARY TAB: GOOGLE FLOW BRIDGE (GOOGLE AI PRO) ==================== */
         !flowWs ? (

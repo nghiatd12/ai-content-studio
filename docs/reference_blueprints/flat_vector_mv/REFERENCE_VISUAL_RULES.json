@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0",
+  "style_key": "FLAT_VECTOR_MUSIC_VIDEO",
+  "reference_study_label": "DS_Lai_Tau_Khong_Ten_MV (High-Level Principles Only)",
+  "originality_policy": "High-level visual rules only; all SVG assets, motifs, palettes, and lyrics are freshly generated originals.",
+  "render_aesthetic": {
+    "style": "FLAT_2D_VECTOR",
+    "outline_width_px": 4,
+    "outline_color_dark": "#11162B",
+    "outline_color_light": "#F8FAFC",
+    "shading_mode": "MINIMAL_TWO_TONE_CEL",
+    "avoid_3d_textures": true,
+    "silhouette_contrast": "HIGH"
+  },
+  "color_palettes": {
+    "NAVY": {
+      "bg": "#131D3B",
+      "bg_secondary": "#1D2D59",
+      "text": "#F8FAFC",
+      "accent": "#FFD84D",
+      "accent_alt": "#38D9E9",
+      "outline": "#0B1024",
+      "recommended_sections": ["INTRO", "BRIDGE", "OUTRO"]
+    },
+    "ROYAL_BLUE": {
+      "bg": "#2146C7",
+      "bg_secondary": "#1A37A3",
+      "text": "#FFFFFF",
+      "accent": "#FFD84D",
+      "accent_alt": "#5CE1E6",
+      "outline": "#101E5C",
+      "recommended_sections": ["VERSE", "CHORUS"]
+    },
+    "YELLOW": {
+      "bg": "#FFD84D",
+      "bg_secondary": "#FFC42E",
+      "text": "#131D3B",
+      "accent": "#FF5A5F",
+      "accent_alt": "#2146C7",
+      "outline": "#131D3B",
+      "recommended_sections": ["CHORUS", "VERSE"]
+    },
+    "CORAL_RED": {
+      "bg": "#FF5A5F",
+      "bg_secondary": "#E5464B",
+      "text": "#FFFFFF",
+      "accent": "#FFD84D",
+      "accent_alt": "#131D3B",
+      "outline": "#2B1118",
+      "recommended_sections": ["CHORUS", "PRE_CHORUS"]
+    },
+    "CYAN": {
+      "bg": "#2EC4D6",
+      "bg_secondary": "#20A4B5",
+      "text": "#11182E",
+      "accent": "#FFD84D",
+      "accent_alt": "#FFFFFF",
+      "outline": "#102136",
+      "recommended_sections": ["VERSE", "INTRO"]
+    },
+    "MINT_GREEN": {
+      "bg": "#5BE3B6",
+      "bg_secondary": "#3AC99B",
+      "text": "#111C2D",
+      "accent": "#2146C7",
+      "accent_alt": "#FF5A5F",
+      "outline": "#11242B",
+      "recommended_sections": ["VERSE", "PRE_CHORUS"]
+    },
+    "PURPLE": {
+      "bg": "#7B5CFF",
+      "bg_secondary": "#6242E0",
+      "text": "#FFFFFF",
+      "accent": "#FFD84D",
+      "accent_alt": "#5BE3B6",
+      "outline": "#1A1240",
+      "recommended_sections": ["PRE_CHORUS", "BRIDGE", "CHORUS"]
+    },
+    "ORANGE": {
+      "bg": "#FF8A3D",
+      "bg_secondary": "#EA7224",
+      "text": "#131D3B",
+      "accent": "#FFFFFF",
+      "accent_alt": "#131D3B",
+      "outline": "#2A160B",
+      "recommended_sections": ["CHORUS", "PRE_CHORUS"]
+    }
+  },
+  "scene_layouts": [
+    "LARGE_TYPO_SMALL_ILLUS",
+    "CENTER_HERO_OBJECT",
+    "HORIZONTAL_JOURNEY",
+    "SPLIT_COMPOSITION",
+    "FULL_KINETIC_WORDS",
+    "MULTI_OBJECT_COLLAGE",
+    "REPEATING_MOTIF_PARADE",
+    "MINIMALIST_LYRIC",
+    "CHORUS_HIGHLIGHT"
+  ],
+  "reusable_svg_assets": [
+    "AnimatedTrain",
+    "TrainStation",
+    "RailwayTrack",
+    "CityBuildings",
+    "Moon",
+    "Stars",
+    "Clouds",
+    "Flowers",
+    "Smartphone",
+    "Computer",
+    "Vehicles",
+    "Characters",
+    "DecorativeShapes",
+    "AnimatedObjects"
+  ]
+}

@@ -112,6 +112,7 @@ class Scene(Base):
     mood: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     image_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     video_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    shot_plan_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     approval_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="DRAFT", index=True
     )
@@ -147,6 +148,8 @@ class ProjectBible(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     attributes_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    is_reusable_library: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    spec_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     reference_asset_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("assets.id", ondelete="SET NULL"), nullable=True
     )
@@ -194,6 +197,13 @@ class VisualCandidate(Base):
         String(32), nullable=False, default="CANDIDATE", index=True
     )  # CANDIDATE | SELECTED | REJECTED
     is_favorite: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    asset_category: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ILLUSTRATION"
+    )
+    style_blueprint_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    generation_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    usage_rights_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    revision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, index=True
     )

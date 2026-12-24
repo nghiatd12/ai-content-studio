@@ -1,0 +1,32 @@
+{
+  "name": "ai-content-studio-remotion",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Remotion programmatic video production & motion graphics engine for AI Content Studio (M10)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render-video.mjs"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.1.1",
+    "@fontsource/source-code-pro": "^5.1.1",
+    "@react-three/fiber": "8.17.10",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/cli": "4.0.551",
+    "@remotion/renderer": "4.0.551",
+    "@remotion/three": "4.0.551",
+    "@remotion/transitions": "4.0.551",
+    "@types/three": "0.172.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "4.0.551",
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "typescript": "^5.7.2"
+  }
+}

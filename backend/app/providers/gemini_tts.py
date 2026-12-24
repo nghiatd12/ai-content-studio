@@ -101,6 +101,16 @@ class GeminiTTSProvider(AudioGenerationProvider):
                 retryable=False,
                 status_code=400,
             )
+        if get_settings().is_free_only_audio:
+            raise ProviderError(
+                code="PAID_API_BLOCKED_FREE_ONLY",
+                message=(
+                    "Đã chặn Gemini TTS API vì hệ thống đang ở chế độ FREE_ONLY (ALLOW_PAID_API_CALLS=false). "
+                    "Hãy tự thu âm trên trình duyệt hoặc nhập tệp giọng đọc WAV/MP3 cục bộ (0 USD)."
+                ),
+                retryable=False,
+                status_code=403,
+            )
         from google import genai
 
         return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})

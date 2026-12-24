@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiClientError } from '../api/client';
 import type {
+  AudioModeType,
   ContentMode,
   ContentStyleApplicationItem,
   PlatformType,
@@ -81,6 +82,7 @@ export function KnowledgeStudioPage() {
   const [newProjectTopic, setNewProjectTopic] = useState('');
   const [newProjectPlatform, setNewProjectPlatform] = useState<PlatformType>('YOUTUBE');
   const [newProjectMode, setNewProjectMode] = useState<ContentMode>('KNOWLEDGE_BASED');
+  const [newProjectAudioMode, setNewProjectAudioMode] = useState<AudioModeType>('NARRATION');
   const [creating, setCreating] = useState(false);
 
   const [savingBrief, setSavingBrief] = useState(false);
@@ -204,6 +206,7 @@ export function KnowledgeStudioPage() {
         aspect_ratio: newProjectPlatform === 'TIKTOK' || newProjectPlatform === 'SHORTS' ? '9:16' : '16:9',
         target_duration_sec: newProjectPlatform === 'TIKTOK' || newProjectPlatform === 'SHORTS' ? 60 : 300,
         language: 'vi',
+        audio_mode: newProjectAudioMode,
         brief: {
           topic: newProjectTopic.trim() || newProjectTitle.trim(),
           content_mode: newProjectMode,
@@ -621,6 +624,42 @@ export function KnowledgeStudioPage() {
                   <option value="CREATIVE_STORYTELLING">Kể chuyện sáng tạo</option>
                 </select>
               </label>
+
+              <div className="md:col-span-2 flex flex-col gap-2">
+                <span className="font-label text-label-sm uppercase text-on-surface-muted">
+                  Chế độ âm thanh (Audio Mode)
+                </span>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      ['MUSIC_VIDEO', 'Video ca nhạc', 'Giọng hát + AI sáng tác lời + nhịp beat & karaoke', 'music_note'],
+                      ['NARRATION', 'Video thuyết minh', 'Giọng đọc tiếng Việt (TTS) + nhạc nền ducking', 'record_voice_over'],
+                      ['HYBRID', 'Video kết hợp', 'Kết hợp giọng hát, giọng đọc, hội thoại & nhiều track', 'tune'],
+                    ] as const
+                  ).map(([modeId, label, desc, icon]) => {
+                    const active = newProjectAudioMode === modeId;
+                    return (
+                      <button
+                        key={modeId}
+                        type="button"
+                        onClick={() => setNewProjectAudioMode(modeId)}
+                        className={`text-left p-3 rounded border transition-colors flex flex-col gap-1 ${
+                          active
+                            ? 'bg-primary/15 border-primary text-on-surface'
+                            : 'bg-background border-border text-on-surface-muted hover:border-primary/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <Icon name={icon} className={`text-[18px] ${active ? 'text-primary' : 'text-on-surface-muted'}`} />
+                          <span className="font-label text-label-md text-on-surface">{label}</span>
+                        </div>
+                        <span className="font-body text-body-xs text-on-surface-muted">{desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="md:col-span-2 flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -671,6 +710,13 @@ export function KnowledgeStudioPage() {
                     </h2>
                     <Badge tone={(PROJECT_STATUS_LABELS[activeProject.status] ?? { tone: 'neutral' }).tone}>
                       {(PROJECT_STATUS_LABELS[activeProject.status] ?? { label: activeProject.status }).label}
+                    </Badge>
+                    <Badge tone={activeProject.audio_mode === 'MUSIC_VIDEO' ? 'primary' : activeProject.audio_mode === 'HYBRID' ? 'secondary' : 'neutral'}>
+                      {activeProject.audio_mode === 'MUSIC_VIDEO'
+                        ? 'Video ca nhạc'
+                        : activeProject.audio_mode === 'HYBRID'
+                          ? 'Âm thanh kết hợp'
+                          : 'Video thuyết minh'}
                     </Badge>
                     {scriptData?.current_version && (
                       <Badge tone="neutral" mono>

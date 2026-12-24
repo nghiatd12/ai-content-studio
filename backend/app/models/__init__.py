@@ -14,6 +14,7 @@ from app.models.entities import (
 from app.models.enums import (
     ApprovalState,
     ApprovalTargetType,
+    AudioMode,
     ContentMode,
     JobStatus,
     PlatformType,
@@ -45,7 +46,9 @@ from app.models.production import (
     AudioTrack,
     ContinuityIssue,
     FilmStoryBible,
+    MotionComposition,
     RenderOutput,
+    SongProject,
     SubtitleTrack,
     VideoTake,
 )
@@ -56,6 +59,9 @@ from app.models.storyboard import (
     StoryboardVersion,
     VisualCandidate,
 )
+from app.models.filmmaking import CaptionTrack, StyleBlueprint
+from app.models.visual_diversity import VisualCreativeBrief
+from app.models.creative_asset import CreativeAsset
 
 __all__ = [
     "AppSetting",
@@ -63,10 +69,13 @@ __all__ = [
     "ApprovalState",
     "ApprovalTargetType",
     "Asset",
+    "AudioMode",
     "AudioTrack",
+    "CaptionTrack",
     "ContentMode",
     "ContentStyleApplication",
     "ContinuityIssue",
+    "CreativeAsset",
     "CreativeBrief",
     "CreativeInsight",
     "CreativeTechnique",
@@ -75,6 +84,7 @@ __all__ = [
     "JobEvent",
     "JobStatus",
     "Keyframe",
+    "MotionComposition",
     "PlatformType",
     "Project",
     "ProjectBible",
@@ -89,9 +99,11 @@ __all__ = [
     "Script",
     "ScriptApprovalStatus",
     "ScriptVersion",
+    "SongProject",
     "SourceType",
     "Storyboard",
     "StoryboardVersion",
+    "StyleBlueprint",
     "StyleCollection",
     "StyleCollectionTechnique",
     "StyleSource",
@@ -104,4 +116,5 @@ __all__ = [
     "VideoTake",
     "VideoTranscript",
     "VisualCandidate",
+    "VisualCreativeBrief",
 ]

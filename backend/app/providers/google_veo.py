@@ -80,6 +80,16 @@ class GoogleVeoVideoProvider(VideoGenerationProvider):
                 retryable=False,
                 status_code=400,
             )
+        if get_settings().is_free_only_audio:
+            raise ProviderError(
+                code="PAID_API_BLOCKED_FREE_ONLY",
+                message=(
+                    "Đã chặn Google Veo Video API vì hệ thống đang ở chế độ FREE_ONLY (ALLOW_PAID_API_CALLS=false). "
+                    "Hãy dùng Google Flow Bridge (Google AI Pro · 0 USD phí API) hoặc Remotion Studio cục bộ."
+                ),
+                retryable=False,
+                status_code=403,
+            )
         from google import genai
 
         return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
@@ -338,6 +348,13 @@ class KlingVideoProvider(VideoGenerationProvider):
                 message="Chưa cấu hình KLING_ACCESS_KEY và KLING_SECRET_KEY trong tệp .env ở backend.",
                 retryable=False,
                 status_code=400,
+            )
+        if get_settings().is_free_only_audio:
+            raise ProviderError(
+                code="PAID_API_BLOCKED_FREE_ONLY",
+                message="Đã chặn Kling Video API vì hệ thống đang ở chế độ FREE_ONLY (ALLOW_PAID_API_CALLS=false).",
+                retryable=False,
+                status_code=403,
             )
         raise ProviderError(
             code="PROVIDER_VERIFICATION_REQUIRED",

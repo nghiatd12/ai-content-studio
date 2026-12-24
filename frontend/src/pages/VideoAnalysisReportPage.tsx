@@ -6,6 +6,7 @@ import type {
   ReferenceVideoDetail,
   ReferenceVideoListItem,
   StyleCollectionListItem,
+  VideoMdData,
 } from '../types/api';
 import {
   CONFIDENCE_LABELS,
@@ -56,6 +57,8 @@ export function VideoAnalysisReportPage() {
   const [kbNewStyleName, setKbNewStyleName] = useState('');
   const [kbNewStyleCat, setKbNewStyleCat] = useState('documentary');
   const [savedStyleId, setSavedStyleId] = useState<string | null>(null);
+  const [videoMd, setVideoMd] = useState<VideoMdData | null>(null);
+  const [loadingVideoMd, setLoadingVideoMd] = useState(false);
 
   const loadRef = async (refId: string) => {
     setLoading(true);
@@ -254,6 +257,27 @@ export function VideoAnalysisReportPage() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
+            disabled={loadingVideoMd}
+            onClick={async () => {
+              setLoadingVideoMd(true);
+              setError(null);
+              try {
+                const res = await api.generateVideoMd(detail.id);
+                setVideoMd(res);
+                setSuccessMsg(`Đã tạo VIDEO.md gồm ${res.shot_count} cú máy (shot-by-shot).`);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Không thể tạo VIDEO.md.');
+              } finally {
+                setLoadingVideoMd(false);
+              }
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded bg-elevated text-on-elevated border border-border hover:border-primary font-label text-label-lg"
+          >
+            <Icon name="description" className="text-[18px]" />
+            <span>{loadingVideoMd ? 'Đang tạo VIDEO.md...' : 'Xuất VIDEO.md'}</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportJson}
             className="inline-flex items-center gap-2 px-4 py-2 rounded bg-elevated text-on-elevated border border-border hover:border-secondary font-label text-label-lg"
           >
@@ -289,6 +313,38 @@ export function VideoAnalysisReportPage() {
             Mở Kho kiến thức sáng tạo →
           </Link>
         </div>
+      )}
+
+      {videoMd && (
+        <Panel className="p-5 border-secondary/50 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-headline text-title-md text-on-surface">
+                VIDEO.md — Phân rã Shot-by-Shot ({videoMd.shot_count} cú máy)
+              </h2>
+              <p className="font-body text-body-sm text-on-surface-muted">{videoMd.evidence_warning}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard.writeText(videoMd.markdown_content)}
+                className="px-3 py-1.5 rounded bg-elevated border border-border hover:border-secondary font-label text-label-sm text-on-surface"
+              >
+                Sao chép VIDEO.md
+              </button>
+              <button
+                type="button"
+                onClick={() => setVideoMd(null)}
+                className="px-3 py-1.5 rounded bg-background border border-border font-label text-label-sm text-on-surface-muted"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+          <pre className="p-3 rounded bg-background border border-border font-mono text-xs text-on-surface overflow-x-auto max-h-80 whitespace-pre-wrap">
+            {videoMd.markdown_content}
+          </pre>
+        </Panel>
       )}
 
       {showSaveKbModal && (

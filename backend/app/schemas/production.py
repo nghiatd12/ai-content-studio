@@ -258,6 +258,8 @@ class RenderOutputResponse(BaseModel):
     video_codec: str | None = None
     audio_codec: str | None = None
     has_audio: bool
+    render_engine: str = "FFMPEG"
+    production_mode: str = "CINEMATIC_AI"
     ffmpeg_log: str
     status: str
     created_at: datetime

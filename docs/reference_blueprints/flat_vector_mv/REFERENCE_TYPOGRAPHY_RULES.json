@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "font_family_primary": "Be Vietnam Pro",
+  "font_family_mono": "Source Code Pro",
+  "unicode_normalization": "NFC",
+  "diacritic_safety": {
+    "minimum_line_height": 1.16,
+    "prevent_vertical_clipping_padding_px": 14,
+    "never_split_vietnamese_compounds": true
+  },
+  "screen_occupancy_target_pct": {
+    "hero_lyric_scenes": [40, 65],
+    "balanced_split_scenes": [30, 48],
+    "illustration_hero_scenes": [25, 38]
+  },
+  "safe_margins_pct": {
+    "1920x1080": { "top": 8, "bottom": 8, "left": 7, "right": 7 },
+    "1080x1920": { "top": 10, "bottom": 13, "left": 8, "right": 11 }
+  },
+  "kinetic_components": [
+    "WordReveal",
+    "CharacterReveal",
+    "LineReveal",
+    "ScaleIn",
+    "SlideIn",
+    "RotateIn",
+    "PopAnimation",
+    "TextHighlight",
+    "KaraokeText",
+    "WordByWordHighlight",
+    "DynamicTextComposition"
+  ],
+  "contrast_rules": {
+    "minimum_contrast_ratio": 4.5,
+    "highlight_pill_contrast": "INVERTED_OR_COMPLEMENTARY_ACCENT"
+  }
+}

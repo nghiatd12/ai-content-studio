@@ -4,6 +4,7 @@ import type {
   ApplyKnowledgeResult,
   AppSettingsPayload,
   AppSettingsResponse,
+  AudioModeType,
   AudioRenderWorkspaceData,
   AudioTrackItem,
   BackupInfoItem,
@@ -11,13 +12,26 @@ import type {
   BackupVerifyData,
   BibleType,
   BillingSource,
+  CaptionTrackData,
+  CaptionWordData,
+  ContactSheetData,
   ContentMode,
   ContentStyleApplicationItem,
   CreativeTechniqueItem,
   DashboardSummary,
   DiagnosticsData,
+  DualRenderResultData,
+  Explainer2DCatalogData,
+  Explainer2DRenderResultData,
+  CreativeAssetItem,
+  CreativeAssetStudioWorkspaceData,
+  ImagePromptBuildResponse,
+  VoiceStudioWorkspaceData,
+  VoiceTrackItemData,
   FilmActItem,
   FilmWorkspaceData,
+  FlatVectorCatalogData,
+  FlatVectorDualAspectRenderData,
   FlowBatchImportResponseData,
   FlowBridgeWorkspaceData,
   FlowHandoffExportData,
@@ -25,10 +39,20 @@ import type {
   FlowScenePackageExportData,
   GenerateScriptResult,
   GenerationJob,
+  HardwareProfileData,
   HealthResponse,
+  HybridSegmentItem,
+  KeyframeCandidateData,
+  KeyframeCompareData,
   KnowledgeCategoryOption,
   KnowledgeSearchResult,
+  LookDevSpecData,
+  LyricLineTimingItem,
+  LyricSectionItem,
+  ManualMusicHandoffData,
+  MusicStudioWorkspaceData,
   PlatformType,
+  ProductionModeType,
   ProjectBibleItem,
   ProjectDetail,
   ProjectListItem,
@@ -37,15 +61,25 @@ import type {
   ProviderTestResult,
   ReferenceVideoDetail,
   ReferenceVideoListItem,
+  RemotionCompositionRecord,
+  RemotionMotionComposition,
+  RemotionWorkspaceData,
   RenderEstimateData,
   RenderOutputItem,
+  RenderQAReportData,
   ResearchSource,
   RetrievePreviewData,
   RewriteSectionResult,
+  ScenePreviewData,
   ScriptData,
   ScriptSection,
+  ShotDiversityReportData,
+  SongProjectData,
   SourceType,
   StoryboardDetail,
+  StoryboardQualityAuditData,
+  StyleBlueprintData,
+  StyleBlueprintSpecData,
   StyleCollectionDetail,
   StyleCollectionListItem,
   SubtitleTrackData,
@@ -55,11 +89,15 @@ import type {
   UsageSummary,
   VerificationStatus,
   VideoAnalysisReportData,
+  VideoMdData,
   VideoTakeItem,
   VideoWorkspaceData,
   VisualCandidateItem,
   VisualCandidateStatus,
+  VisualCreativeBriefData,
+  VisualDiversityCatalogData,
   VisualGenerationBatchResult,
+  VisualQAReportData,
   VisualReferenceAssetItem,
   VisualWorkspaceData,
 } from '../types/api';
@@ -132,6 +170,7 @@ export const api = {
     aspect_ratio?: string;
     target_duration_sec?: number;
     language?: string;
+    audio_mode?: AudioModeType;
     brief?: {
       topic: string;
       category?: string;
@@ -1127,4 +1166,619 @@ export const api = {
   cleanupTempFiles: () =>
     request<TempCleanupData>('/api/v1/system/cleanup-temp', { method: 'POST' }),
   getDiagnostics: () => request<DiagnosticsData>('/api/v1/system/diagnostics'),
+
+  // M10: Remotion Video Production Engine
+  getRemotionWorkspace: (projectId: string) =>
+    request<RemotionWorkspaceData>(`/api/v1/projects/${projectId}/remotion`),
+
+  generateRemotionConfig: (
+    projectId: string,
+    payload: {
+      production_mode: ProductionModeType;
+      aspect_ratio: '9:16' | '16:9';
+      fps: 30 | 60;
+      use_ai: boolean;
+      style_direction?: string | null;
+    },
+  ) =>
+    request<RemotionCompositionRecord>(`/api/v1/projects/${projectId}/remotion/generate-config`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  saveRemotionComposition: (
+    projectId: string,
+    payload: {
+      production_mode: ProductionModeType;
+      aspect_ratio: '9:16' | '16:9';
+      fps: 30 | 60;
+      composition: RemotionMotionComposition;
+    },
+  ) =>
+    request<RemotionCompositionRecord>(`/api/v1/projects/${projectId}/remotion`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  approveRemotionComposition: (projectId: string, userNote?: string) =>
+    request<RemotionCompositionRecord>(`/api/v1/projects/${projectId}/remotion/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ user_note: userNote ?? null }),
+    }),
+
+  uploadRemotionFootage: async (
+    projectId: string,
+    sceneId: string,
+    file: File,
+  ): Promise<RemotionCompositionRecord> => {
+    const form = new FormData();
+    form.append('scene_id', sceneId);
+    form.append('file', file);
+    const res = await fetch(`/api/v1/projects/${projectId}/remotion/upload-footage`, {
+      method: 'POST',
+      body: form,
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiClientError(res.status, (parsed ?? {}) as ApiErrorPayload);
+    return parsed as RemotionCompositionRecord;
+  },
+
+  renderRemotionVideo: (
+    projectId: string,
+    payload: {
+      title?: string;
+      aspect_ratio?: '9:16' | '16:9';
+      fps?: 30 | 60;
+      production_mode?: ProductionModeType;
+    },
+  ) =>
+    request<RenderOutputItem>(`/api/v1/projects/${projectId}/remotion/render`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Audio System Update: Singing, Lyrics & Music Timeline
+  getMusicStudioWorkspace: (projectId: string) =>
+    request<MusicStudioWorkspaceData>(`/api/v1/projects/${projectId}/music-studio`),
+
+  updateProjectAudioMode: (projectId: string, audioMode: AudioModeType) =>
+    request<MusicStudioWorkspaceData>(`/api/v1/projects/${projectId}/audio-mode`, {
+      method: 'PATCH',
+      body: JSON.stringify({ audio_mode: audioMode }),
+    }),
+
+  generateSongLyrics: (
+    projectId: string,
+    payload: {
+      theme?: string;
+      genre: string;
+      mood: string;
+      vocal_style: string;
+      tempo_bpm: number;
+      target_duration_sec: number;
+      instrumental_only?: boolean;
+      custom_instruction?: string;
+    },
+  ) =>
+    request<SongProjectData>(`/api/v1/projects/${projectId}/music-studio/generate-lyrics`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateSongLyrics: (
+    projectId: string,
+    payload: {
+      title?: string;
+      genre?: string;
+      mood?: string;
+      vocal_style?: string;
+      tempo_bpm?: number;
+      musical_key?: string;
+      target_duration_sec?: number;
+      instrumental_only?: boolean;
+      music_prompt?: string;
+      sections?: LyricSectionItem[];
+      restore_version_no?: number;
+    },
+  ) =>
+    request<SongProjectData>(`/api/v1/projects/${projectId}/music-studio/lyrics`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  approveSongLyrics: (projectId: string, userNote?: string) =>
+    request<SongProjectData>(`/api/v1/projects/${projectId}/music-studio/approve-lyrics`, {
+      method: 'POST',
+      body: JSON.stringify({ user_note: userNote ?? null }),
+    }),
+
+  generateSongAudio: (
+    projectId: string,
+    payload: {
+      provider_key: string;
+      model?: string;
+      instrumental_only?: boolean;
+      confirm_cost: boolean;
+      confirm_original_rights: boolean;
+    },
+  ) =>
+    request<MusicStudioWorkspaceData>(`/api/v1/projects/${projectId}/music-studio/generate-music`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  importSongAudio: async (
+    projectId: string,
+    file: File,
+    opts: { audio_role: string; title?: string; rights_note: string },
+  ): Promise<MusicStudioWorkspaceData> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('audio_role', opts.audio_role);
+    if (opts.title) form.append('title', opts.title);
+    form.append('rights_note', opts.rights_note);
+    const res = await fetch(`/api/v1/projects/${projectId}/music-studio/import-music`, {
+      method: 'POST',
+      body: form,
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiClientError(res.status, (parsed ?? {}) as ApiErrorPayload);
+    return parsed as MusicStudioWorkspaceData;
+  },
+
+  approveSongMusic: (projectId: string, trackId?: string, userNote?: string) =>
+    request<MusicStudioWorkspaceData>(`/api/v1/projects/${projectId}/music-studio/approve-music`, {
+      method: 'POST',
+      body: JSON.stringify({ track_id: trackId ?? null, user_note: userNote ?? null }),
+    }),
+
+  analyzeMusicTimeline: (projectId: string, trackId?: string) =>
+    request<MusicStudioWorkspaceData>(
+      `/api/v1/projects/${projectId}/music-studio/analyze-timeline${trackId ? `?track_id=${encodeURIComponent(trackId)}` : ''}`,
+      { method: 'POST' },
+    ),
+
+  updateMusicTimeline: (
+    projectId: string,
+    payload: {
+      timing_source: 'UNSYNCED' | 'AUDIO_ANALYSIS_DRAFT' | 'USER_EDITED' | 'PROVIDER_SYNCED';
+      estimated_bpm?: number | null;
+      beat_markers_sec?: number[];
+      lyrics_timings?: LyricLineTimingItem[];
+      hybrid_segments?: HybridSegmentItem[];
+    },
+  ) =>
+    request<MusicStudioWorkspaceData>(`/api/v1/projects/${projectId}/music-studio/timeline`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  syncMusicToRemotion: (projectId: string) =>
+    request<RemotionCompositionRecord>(`/api/v1/projects/${projectId}/music-studio/sync-to-remotion`, {
+      method: 'POST',
+    }),
+
+  buildManualMusicHandoff: (projectId: string) =>
+    request<ManualMusicHandoffData>(`/api/v1/projects/${projectId}/music-studio/build-handoff`, {
+      method: 'POST',
+    }),
+
+  pasteStructuredLyrics: (
+    projectId: string,
+    payload: { title?: string; raw_lyrics_text: string; music_prompt?: string },
+  ) =>
+    request<SongProjectData>(`/api/v1/projects/${projectId}/music-studio/paste-lyrics`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // M10 Antigravity AI Filmmaking Pipeline
+  generateVideoMd: (referenceId: string) =>
+    request<VideoMdData>(`/api/v1/references/${referenceId}/video-md`, { method: 'POST' }),
+
+  listStyleBlueprints: (collectionId?: string) =>
+    request<StyleBlueprintData[]>(
+      `/api/v1/style-blueprints${collectionId ? `?collection_id=${encodeURIComponent(collectionId)}` : ''}`,
+    ),
+
+  createStyleBlueprint: (payload: {
+    title: string;
+    collection_id?: string | null;
+    source_reference_ids?: string[];
+    blueprint?: StyleBlueprintSpecData;
+    markdown_override?: string;
+  }) =>
+    request<StyleBlueprintData>('/api/v1/style-blueprints', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateStyleBlueprint: (
+    blueprintId: string,
+    payload: {
+      title?: string;
+      blueprint?: StyleBlueprintSpecData;
+      markdown_content?: string;
+      change_note?: string;
+      restore_version_no?: number;
+    },
+  ) =>
+    request<StyleBlueprintData>(`/api/v1/style-blueprints/${blueprintId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  approveStyleBlueprint: (blueprintId: string, userNote?: string) =>
+    request<StyleBlueprintData>(`/api/v1/style-blueprints/${blueprintId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ user_note: userNote ?? null }),
+    }),
+
+  getCaptionTrack: (projectId: string) =>
+    request<CaptionTrackData | null>(`/api/v1/projects/${projectId}/captions`),
+
+  buildCaptionTrack: (
+    projectId: string,
+    payload: {
+      title?: string;
+      transcript_text?: string;
+      preset?: 'TIKTOK_BOLD_POP' | 'CINEMATIC_CLEAN' | 'NEON_KARAOKE';
+      grouping_mode?: 'SEMANTIC_PHRASE' | 'GROUP_1_3_WORDS' | 'SENTENCE';
+      words_per_group?: number;
+      highlighted_keywords?: string[];
+      total_duration_sec?: number;
+      approve_transcript?: boolean;
+    },
+  ) =>
+    request<CaptionTrackData>(`/api/v1/projects/${projectId}/captions/build`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateCaptionTrack: (
+    projectId: string,
+    payload: {
+      title?: string;
+      preset?: 'TIKTOK_BOLD_POP' | 'CINEMATIC_CLEAN' | 'NEON_KARAOKE';
+      grouping_mode?: 'SEMANTIC_PHRASE' | 'GROUP_1_3_WORDS' | 'SENTENCE';
+      highlighted_keywords?: string[];
+      words?: CaptionWordData[];
+      approve_transcript?: boolean;
+      approve_proofread?: boolean;
+    },
+  ) =>
+    request<CaptionTrackData>(`/api/v1/projects/${projectId}/captions`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  auditStoryboardQuality: (projectId: string) =>
+    request<StoryboardQualityAuditData>(`/api/v1/projects/${projectId}/filmmaking/storyboard-audit`, {
+      method: 'POST',
+    }),
+
+  reviewFilmmakingScene: (
+    projectId: string,
+    sceneId: string,
+    payload: {
+      review_status?: 'PENDING' | 'APPROVED' | 'NEEDS_REVISION';
+      camera_shot_type?: string;
+      character_pose?: string;
+      environment_preset?: string;
+      action_summary?: string;
+      regenerate_variation?: boolean;
+    },
+  ) =>
+    request<Record<string, unknown>>(
+      `/api/v1/projects/${projectId}/filmmaking/scenes/${sceneId}/review`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+
+  renderSingleScenePreview: (projectId: string, sceneId: string, fps = 15) =>
+    request<ScenePreviewData>(
+      `/api/v1/projects/${projectId}/filmmaking/scenes/${sceneId}/preview?fps=${fps}`,
+      { method: 'POST' },
+    ),
+
+  generateContactSheet: (projectId: string) =>
+    request<ContactSheetData>(`/api/v1/projects/${projectId}/filmmaking/contact-sheet`, {
+      method: 'POST',
+    }),
+
+  getHardwareProfile: () => request<HardwareProfileData>('/api/v1/filmmaking/hardware-profile'),
+
+  getProjectQaCheck: (projectId: string) =>
+    request<RenderQAReportData>(`/api/v1/projects/${projectId}/filmmaking/qa-check`),
+
+  executeDualFilmmakingRender: (
+    projectId: string,
+    payload: {
+      title?: string;
+      preset_key: 'PREVIEW_540P' | 'TIKTOK_1080P' | 'YOUTUBE_1080P' | 'HIGH_VERTICAL_1440P';
+      fps: 15 | 24 | 30 | 60;
+      production_mode?: ProductionModeType;
+      render_clean_master?: boolean;
+      render_captioned_final?: boolean;
+      confirm_high_res_on_igpu?: boolean;
+      allow_unproofread_captions?: boolean;
+    },
+  ) =>
+    request<DualRenderResultData>(`/api/v1/projects/${projectId}/filmmaking/dual-render`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // M10.3: Flat Vector Music Video Engine
+  getFlatVectorCatalog: () =>
+    request<FlatVectorCatalogData>('/api/v1/filmmaking/flat-vector/catalog'),
+
+  generateFlatVectorComposition: (
+    projectId: string,
+    payload: {
+      topic?: string;
+      aspect_ratio?: '16:9' | '9:16';
+      fps?: 30 | 60;
+      bpm?: number;
+      style_blueprint_id?: string | null;
+      motif_asset?: string;
+      palette_cycle?: string[];
+    },
+  ) =>
+    request<RemotionCompositionRecord>(`/api/v1/projects/${projectId}/flat-vector/generate-composition`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  saveFlatVectorStylePreset: (
+    projectId: string,
+    payload: {
+      title: string;
+      description?: string;
+      color_presets?: string[];
+      typography_presets?: string[];
+      asset_collection?: string[];
+      animation_presets?: string[];
+      scene_templates?: string[];
+      transition_presets?: string[];
+      music_sync_settings?: Record<string, unknown>;
+      approve_immediately?: boolean;
+    },
+  ) =>
+    request<Record<string, unknown>>(`/api/v1/projects/${projectId}/flat-vector/save-style-preset`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  renderFlatVectorDualAspect: (
+    projectId: string,
+    payload: {
+      title?: string;
+      fps?: 15 | 24 | 30;
+      render_preview_first?: boolean;
+      render_horizontal_16_9?: boolean;
+      render_vertical_9_16?: boolean;
+      style_blueprint_id?: string | null;
+    },
+  ) =>
+    request<FlatVectorDualAspectRenderData>(`/api/v1/projects/${projectId}/flat-vector/render-dual-aspect`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // M10.4: Advanced Visual Quality & Diversity Engine
+  getVisualDiversityCatalog: () =>
+    request<VisualDiversityCatalogData>('/api/v1/visual-engine/catalog'),
+
+  generateVisualCreativeBrief: (
+    projectId: string,
+    payload: Record<string, unknown>,
+  ) =>
+    request<VisualCreativeBriefData>(`/api/v1/visual-engine/projects/${projectId}/creative-brief`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listVisualCreativeBriefs: (projectId: string) =>
+    request<VisualCreativeBriefData[]>(`/api/v1/visual-engine/projects/${projectId}/creative-briefs`),
+
+  approveVisualCreativeBrief: (
+    projectId: string,
+    briefId: string,
+    lookDev?: LookDevSpecData,
+  ) =>
+    request<VisualCreativeBriefData>(
+      `/api/v1/visual-engine/projects/${projectId}/creative-briefs/${briefId}/approve`,
+      { method: 'POST', body: JSON.stringify(lookDev ?? null) },
+    ),
+
+  upsertCharacterBibleM104: (projectId: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/v1/visual-engine/projects/${projectId}/character-bible`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  upsertEnvironmentBibleM104: (projectId: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/v1/visual-engine/projects/${projectId}/environment-bible`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  generateKeyframeCandidatesM104: (projectId: string, payload: Record<string, unknown>) =>
+    request<KeyframeCompareData>(`/api/v1/visual-engine/projects/${projectId}/keyframes/generate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  importManualKeyframeM104: async (
+    projectId: string,
+    file: File,
+    styleKey: string,
+    assetCategory = 'ILLUSTRATION',
+    prompt = '',
+  ): Promise<KeyframeCandidateData> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('style_key', styleKey);
+    form.append('asset_category', assetCategory);
+    form.append('prompt', prompt);
+    const res = await fetch(`/api/v1/visual-engine/projects/${projectId}/keyframes/import-manual`, {
+      method: 'POST',
+      body: form,
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiClientError(res.status, (parsed ?? {}) as ApiErrorPayload);
+    return parsed as KeyframeCandidateData;
+  },
+
+  compareKeyframeCandidatesM104: (projectId: string) =>
+    request<KeyframeCompareData>(`/api/v1/visual-engine/projects/${projectId}/keyframes/compare`),
+
+  decideKeyframeCandidateM104: (
+    projectId: string,
+    candidateId: string,
+    decision: 'APPROVE' | 'REJECT' | 'REVISE',
+    revisionNote?: string,
+  ) =>
+    request<KeyframeCandidateData>(
+      `/api/v1/visual-engine/projects/${projectId}/keyframes/${candidateId}/decide`,
+      { method: 'POST', body: JSON.stringify({ decision, revision_note: revisionNote ?? null }) },
+    ),
+
+  getShotDiversityReport: (projectId: string) =>
+    request<ShotDiversityReportData>(`/api/v1/visual-engine/projects/${projectId}/shot-diversity-report`),
+
+  runVisualQA: (projectId: string) =>
+    request<VisualQAReportData>(`/api/v1/visual-engine/projects/${projectId}/visual-qa`, { method: 'POST' }),
+
+  buildMultistyleShowcase: (projectId: string, payload: Record<string, unknown>) =>
+    request<RemotionCompositionRecord>(`/api/v1/visual-engine/projects/${projectId}/showcase/build`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  renderMultistyleVideo: (projectId: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/v1/visual-engine/projects/${projectId}/showcase/render`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // M11.1: EXPLAINER_2D Production Engine
+  getExplainer2DCatalog: () =>
+    request<Explainer2DCatalogData>('/api/v1/explainer-2d/catalog'),
+
+  generateExplainer2D: (projectId: string, payload: Record<string, unknown>) =>
+    request<RemotionCompositionRecord>(`/api/v1/explainer-2d/projects/${projectId}/generate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  patchExplainer2DScene: (projectId: string, sceneId: string, payload: Record<string, unknown>) =>
+    request<RemotionCompositionRecord>(`/api/v1/explainer-2d/projects/${projectId}/scenes/${sceneId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  renderExplainer2D: (projectId: string, payload: Record<string, unknown>) =>
+    request<Explainer2DRenderResultData>(`/api/v1/explainer-2d/projects/${projectId}/render`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Free Creative Asset Studio (Image Import + Metadata + Inkscape SVG / Krita + Character & Environment)
+  getCreativeAssetWorkspace: (projectId: string, role?: string) =>
+    request<CreativeAssetStudioWorkspaceData>(
+      `/api/v1/creative-assets/projects/${projectId}/workspace${role ? `?role=${encodeURIComponent(role)}` : ''}`,
+    ),
+
+  buildCreativeImagePrompt: (projectId: string, payload: Record<string, unknown>) =>
+    request<ImagePromptBuildResponse>(`/api/v1/creative-assets/projects/${projectId}/prompt`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  importCreativeAsset: async (
+    projectId: string,
+    file: File,
+    fields: Record<string, string>,
+  ): Promise<CreativeAssetItem> => {
+    const form = new FormData();
+    form.append('file', file);
+    Object.entries(fields).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') form.append(k, v);
+    });
+    const res = await fetch(`/api/v1/creative-assets/projects/${projectId}/import`, {
+      method: 'POST',
+      body: form,
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiClientError(res.status, (parsed ?? {}) as ApiErrorPayload);
+    return parsed as CreativeAssetItem;
+  },
+
+  generateProgrammaticSvgCharacter: (projectId: string, payload: Record<string, unknown>) =>
+    request<CreativeAssetItem>(`/api/v1/creative-assets/projects/${projectId}/svg-character`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  patchCreativeAssetMetadata: (creativeAssetId: string, payload: Record<string, unknown>) =>
+    request<CreativeAssetItem>(`/api/v1/creative-assets/${creativeAssetId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  editSvgAssetColors: (creativeAssetId: string, colorReplacements: Record<string, string>) =>
+    request<CreativeAssetItem>(`/api/v1/creative-assets/${creativeAssetId}/svg-edit-colors`, {
+      method: 'POST',
+      body: JSON.stringify({ color_replacements: colorReplacements }),
+    }),
+
+  exportSvgToTransparentPng: (creativeAssetId: string, width = 1024, height = 1024) =>
+    request<CreativeAssetItem>(`/api/v1/creative-assets/${creativeAssetId}/export-transparent-png`, {
+      method: 'POST',
+      body: JSON.stringify({ width, height }),
+    }),
+
+  removeBackdropFreeLocal: (creativeAssetId: string, tolerance = 32) =>
+    request<CreativeAssetItem>(`/api/v1/creative-assets/${creativeAssetId}/remove-backdrop-free`, {
+      method: 'POST',
+      body: JSON.stringify({ tolerance }),
+    }),
+
+  bindApprovedEnvironmentToScene: (projectId: string, creativeAssetId: string, sceneId: string) =>
+    request<CreativeAssetItem>(`/api/v1/creative-assets/projects/${projectId}/bind-environment`, {
+      method: 'POST',
+      body: JSON.stringify({ creative_asset_id: creativeAssetId, scene_id: sceneId }),
+    }),
+
+  // Vietnamese Local Voice Studio (Isolated CPU TTS Sidecar + FFmpeg + Audio QA + Audacity Handoff)
+  getVoiceStudioWorkspace: (projectId: string) =>
+    request<VoiceStudioWorkspaceData>(`/api/v1/voice-studio/projects/${projectId}/workspace`),
+
+  synthesizeVietnameseVoiceLocal: (projectId: string, payload: Record<string, unknown>) =>
+    request<VoiceTrackItemData>(`/api/v1/voice-studio/projects/${projectId}/synthesize`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  processVoiceTrack: (trackId: string, payload: Record<string, unknown>) =>
+    request<VoiceTrackItemData>(`/api/v1/voice-studio/tracks/${trackId}/process`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  reviewVoiceTrackQA: (trackId: string, pronunciationStatus: 'PENDING_REVIEW' | 'APPROVED' | 'NEEDS_EDIT', reviewNote?: string) =>
+    request<VoiceTrackItemData>(`/api/v1/voice-studio/tracks/${trackId}/qa`, {
+      method: 'POST',
+      body: JSON.stringify({ pronunciation_status: pronunciationStatus, review_note: reviewNote ?? null }),
+    }),
+
+  getAudacityHandoff: (trackId: string) =>
+    request<{ local_wav_path: string; instructions_vi: string; audacity_official_url: string }>(
+      `/api/v1/voice-studio/tracks/${trackId}/audacity-handoff`,
+    ),
 };

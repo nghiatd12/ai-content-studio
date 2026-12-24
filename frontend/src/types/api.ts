@@ -24,6 +24,8 @@ export type ContentMode =
   | 'PERSONAL_EXPERIENCE'
   | 'CREATIVE_STORYTELLING';
 
+export type AudioModeType = 'MUSIC_VIDEO' | 'NARRATION' | 'HYBRID';
+
 export type PlatformType =
   | 'YOUTUBE'
   | 'TIKTOK'
@@ -185,6 +187,7 @@ export interface ProjectListItem {
   aspect_ratio: string;
   target_duration_sec: number;
   language: string;
+  audio_mode?: AudioModeType;
   created_at: string;
   updated_at: string;
   topic: string;
@@ -206,6 +209,7 @@ export interface ProjectDetail {
   aspect_ratio: string;
   target_duration_sec: number;
   language: string;
+  audio_mode?: AudioModeType;
   created_at: string;
   updated_at: string;
   brief: CreativeBrief | null;
@@ -1193,6 +1197,8 @@ export interface RenderOutputItem {
   video_codec: string | null;
   audio_codec: string | null;
   has_audio: boolean;
+  render_engine?: 'FFMPEG' | 'REMOTION';
+  production_mode?: string;
   ffmpeg_log: string;
   status: string;
   created_at: string;
@@ -1483,4 +1489,928 @@ export interface TakeoutArchiveImportData {
   metadata_files_parsed: number;
   warnings: string[];
   created_at: string;
+}
+
+// ---------- M10: Remotion Video Production Engine ----------
+
+export type ProductionModeType =
+  | 'MOTION_GRAPHICS'
+  | 'CINEMATIC_AI'
+  | 'REAL_FOOTAGE'
+  | 'FLAT_VECTOR_MUSIC_VIDEO'
+  | 'EXPLAINER_2D'
+  | 'STYLIZED_3D_STORY';
+
+export interface RemotionRuntimeStatus {
+  node_available: boolean;
+  node_version: string | null;
+  remotion_installed: boolean;
+  remotion_version: string | null;
+  browser_executable: string | null;
+  ffmpeg_available: boolean;
+  license_note: string;
+  ready_to_render: boolean;
+}
+
+export interface RemotionMotionComposition {
+  title: string;
+  production_mode: ProductionModeType;
+  audio_mode?: AudioModeType;
+  width: number;
+  height: number;
+  fps: 30 | 60;
+  theme: {
+    palette_id?: string;
+    bg_primary: string;
+    bg_secondary: string;
+    accent_primary: string;
+    accent_secondary: string;
+    text_primary: string;
+    text_muted: string;
+    cinematic_grade?: string;
+  };
+  audio: {
+    voiceover_url?: string | null;
+    voiceover_volume?: number;
+    song_url?: string | null;
+    song_volume?: number;
+    music_url?: string | null;
+    music_volume?: number;
+    duck_music_during_voice?: boolean;
+    fade_out_sec?: number;
+  };
+  subtitles: {
+    enabled: boolean;
+    style?: 'KARAOKE_PILL' | 'CINEMATIC_BAR' | 'MINIMAL_BOTTOM';
+    cues: Array<{ start_sec: number; end_sec: number; text: string }>;
+  };
+  music_sync?: {
+    enabled: boolean;
+    bpm?: number;
+    beat_markers_sec?: number[];
+    waveform_peaks?: number[];
+    visualizer_style?: 'SPECTRUM_BARS' | 'WAVE_RIBBON' | 'PULSE_RING' | 'NONE';
+    lyrics_style?: 'KARAOKE_SWEEP' | 'LYRIC_FOCUS_CENTER' | 'CINEMATIC_LYRIC_STACK';
+    timing_source?: string;
+    lyrics_cues?: Array<{
+      line_id?: string;
+      section_label?: string;
+      text: string;
+      start_sec: number;
+      end_sec: number;
+      words?: Array<{ word: string; start_sec: number; end_sec: number }>;
+    }>;
+    hybrid_segments?: Array<{
+      segment_id?: string;
+      start_sec: number;
+      end_sec: number;
+      mode: 'SINGING' | 'NARRATION' | 'DIALOGUE' | 'INSTRUMENTAL';
+      note?: string;
+    }>;
+  };
+  scenes: Array<{
+    scene_id: string;
+    scene_code: string;
+    title: string;
+    duration_sec: number;
+    narration_text?: string;
+    renderer?:
+      | 'SVG_2D'
+      | 'THREE_2D_IN_3D'
+      | 'FLAT_VECTOR_MV'
+      | 'LAYERED_2_5D'
+      | 'PREMIUM_3D_CARTOON'
+      | 'EXPLAINER_2D'
+      | 'STYLIZED_3D_STORY';
+    transition_in?: 'FADE' | 'SLIDE_LEFT' | 'SLIDE_UP' | 'ZOOM_IN' | 'WIPE' | 'CUT';
+    backdrop: {
+      type: 'TECH_CITY' | 'SUBWAY_TRAIN' | 'DEV_WORKSPACE' | 'DATA_GRID' | 'COSMOS_GRADIENT' | 'FOOTAGE_ONLY';
+      time_of_day: 'DAWN' | 'DAY' | 'SUNSET' | 'NIGHT' | 'NEON_NIGHT';
+      parallax_speed?: number;
+      particles?: 'NONE' | 'BOKEH' | 'CODE_RAIN' | 'STARS' | 'RAIN_STREAKS';
+    };
+    media_layer?: {
+      asset_url?: string | null;
+      media_type: 'NONE' | 'VIDEO' | 'IMAGE';
+      fit?: 'COVER' | 'CONTAIN';
+      ken_burns?: 'NONE' | 'ZOOM_IN' | 'ZOOM_OUT' | 'PAN_LEFT' | 'PAN_RIGHT';
+      opacity?: number;
+      overlay_dim?: number;
+    };
+    actors?: Array<Record<string, unknown>>;
+    flat_vector_scene?: Record<string, unknown> | null;
+    explainer_2d_scene?: Record<string, unknown> | null;
+    typography: {
+      kicker?: string | null;
+      headline: string;
+      subheadline?: string | null;
+      animation?: 'SPRING_UP' | 'WORD_POP' | 'TYPEWRITER' | 'SLIDE_SPLIT';
+      position?: 'TOP' | 'CENTER' | 'LOWER_THIRD';
+      highlight_words?: string[];
+    };
+    hud?: {
+      time_badge?: string | null;
+      show_scene_code?: boolean;
+      show_progress_bar?: boolean;
+    };
+  }>;
+}
+
+export interface RemotionCompositionRecord {
+  id: string;
+  project_id: string;
+  production_mode: ProductionModeType;
+  aspect_ratio: string;
+  width: number;
+  height: number;
+  fps: 30 | 60;
+  approval_status: string;
+  version_no: number;
+  total_duration_sec: number;
+  total_frames: number;
+  composition: RemotionMotionComposition;
+  updated_at: string;
+}
+
+export interface RemotionWorkspaceData {
+  project_id: string;
+  project_title: string;
+  project_aspect_ratio: string;
+  runtime: RemotionRuntimeStatus;
+  composition_record: RemotionCompositionRecord;
+  available_voiceovers: Array<{
+    id: string;
+    title: string;
+    url: string | null;
+    duration_ms: number | null;
+    voice_id: string | null;
+  }>;
+  available_music: Array<{
+    id: string;
+    title: string;
+    url: string | null;
+    duration_ms: number | null;
+    rights_note: string | null;
+  }>;
+  selected_takes_count: number;
+  scenes_count: number;
+  recent_remotion_renders: RenderOutputItem[];
+}
+
+// ---------- Audio System Update: Singing, Lyrics & Music Timeline ----------
+
+export interface LyricSectionItem {
+  section_id: string;
+  label: string;
+  lines: string[];
+}
+
+export interface WordTimingItem {
+  word: string;
+  start_sec: number;
+  end_sec: number;
+}
+
+export interface LyricLineTimingItem {
+  line_id: string;
+  section_label: string;
+  text: string;
+  start_sec: number;
+  end_sec: number;
+  words: WordTimingItem[];
+}
+
+export interface HybridSegmentItem {
+  segment_id: string;
+  start_sec: number;
+  end_sec: number;
+  mode: 'SINGING' | 'NARRATION' | 'DIALOGUE' | 'INSTRUMENTAL';
+  note: string;
+}
+
+export interface MusicTimelineData {
+  timing_source: 'UNSYNCED' | 'AUDIO_ANALYSIS_DRAFT' | 'USER_EDITED' | 'PROVIDER_SYNCED';
+  estimated_bpm: number | null;
+  duration_ms: number | null;
+  sample_rate?: number | null;
+  channels?: number | null;
+  audio_codec?: string | null;
+  analyzer_engine?: string | null;
+  waveform_peaks: number[];
+  onset_markers_sec?: number[];
+  beat_markers_sec: number[];
+  segments?: Array<{ start_sec: number; end_sec: number; label: string; energy: number }>;
+  lyrics_timings: LyricLineTimingItem[];
+  scene_sync_markers: Array<Record<string, unknown>>;
+  hybrid_segments: HybridSegmentItem[];
+}
+
+export interface MusicProviderCatalogItem {
+  provider_key: string;
+  display_name: string;
+  api_status: string;
+  cost_classification: 'FREE_LOCAL' | 'FREE_WEB_MANUAL' | 'PAID_DISABLED' | string;
+  is_active_in_current_mode: boolean;
+  disabled_reason?: string | null;
+  is_free: boolean;
+  requires_subscription: boolean;
+  requires_prepaid_credits: boolean;
+  requires_api_billing: boolean;
+  commercial_usage_allowed: boolean;
+  download_allowed: boolean;
+  api_available: boolean;
+  supports_vocals: boolean;
+  supports_instrumental: boolean;
+  supports_vietnamese_lyrics: boolean;
+  vietnamese_vocal_quality_note: string;
+  supports_word_timestamps: boolean;
+  genres: string[];
+  max_duration_sec: number;
+  pricing_note: string;
+  commercial_rights_note: string;
+  requires_paid_api: boolean;
+  default_model: string;
+  is_configured: boolean;
+  credential_env_var: string | null;
+  external_url?: string | null;
+}
+
+export interface FreeNarrationProviderItem {
+  provider_key: string;
+  display_name: string;
+  cost_classification: string;
+  is_active_in_current_mode: boolean;
+  disabled_reason?: string | null;
+  is_free: boolean;
+  requires_subscription: boolean;
+  requires_prepaid_credits: boolean;
+  requires_api_billing: boolean;
+  commercial_usage_allowed: boolean;
+  download_allowed: boolean;
+  api_available: boolean;
+  supports_vietnamese: boolean;
+  notes: string;
+}
+
+export interface FreeOnlyPolicyStatus {
+  audio_mode: string;
+  allow_paid_providers: boolean;
+  allow_paid_api_calls: boolean;
+  enable_auto_billing: boolean;
+  is_free_only: boolean;
+}
+
+export interface ManualMusicHandoffData {
+  cost_classification: string;
+  title: string;
+  genre: string;
+  tempo_bpm: number;
+  mood: string;
+  musical_key: string;
+  suggested_instruments: string[];
+  arrangement_description: string;
+  music_prompt: string;
+  google_ai_studio_lyrics_prompt: string;
+  export_text: string;
+  external_web_tools: Array<{ name: string; url: string; note: string }>;
+}
+
+export interface SongProjectData {
+  id: string;
+  project_id: string;
+  title: string;
+  genre: string;
+  mood: string;
+  vocal_style: string;
+  tempo_bpm: number;
+  musical_key: string;
+  language: string;
+  target_duration_sec: number;
+  instrumental_only: boolean;
+  lyrics_sections: LyricSectionItem[];
+  full_lyrics_text: string;
+  music_prompt: string;
+  lyrics_approval_status: string;
+  music_approval_status: string;
+  version_no: number;
+  versions_history: Array<{
+    version_no: number;
+    title: string;
+    genre: string;
+    mood: string;
+    saved_at: string;
+  }>;
+  originality_check: { passed: boolean; warnings: string[]; note?: string };
+  selected_song_track_id: string | null;
+  timeline: MusicTimelineData;
+  updated_at: string;
+}
+
+export interface MusicAudioTrackItem {
+  id: string;
+  project_id: string;
+  track_type: string;
+  audio_role: string;
+  title: string;
+  provider: string;
+  model: string | null;
+  voice_id: string | null;
+  audio_url: string | null;
+  duration_ms: number | null;
+  volume_db: number;
+  start_offset_ms: number;
+  ducking_enabled: boolean;
+  rights_note: string | null;
+  bpm: number | null;
+  waveform_peaks: number[];
+  beat_markers_sec: number[];
+  approval_status: string;
+  created_at: string;
+}
+
+export interface MusicStudioWorkspaceData {
+  project_id: string;
+  project_title: string;
+  audio_mode: AudioModeType;
+  free_only_policy: FreeOnlyPolicyStatus;
+  song_project: SongProjectData;
+  audio_tracks: MusicAudioTrackItem[];
+  music_providers: MusicProviderCatalogItem[];
+  disabled_paid_providers: MusicProviderCatalogItem[];
+  narration_providers: FreeNarrationProviderItem[];
+  copyright_notice: string;
+  tts_separation_notice: string;
+}
+
+// ---------- M10 Antigravity AI Filmmaking Pipeline (Three.js + Style Blueprint + Captions) ----------
+
+export interface VideoMdData {
+  reference_id: string;
+  analysis_id: string;
+  reference_title: string;
+  shot_count: number;
+  shots: Array<{
+    shot_index: number;
+    start_sec: number;
+    end_sec: number;
+    timestamp_label: string;
+    origin_hypothesis: string;
+    composition: string;
+    subject: string;
+    camera_angle: string;
+    camera_movement: string;
+    lighting: string;
+    color: string;
+    motion: string;
+    editing: string;
+    sound: string;
+    creative_technique: string;
+    evidence_confidence: string;
+  }>;
+  markdown_content: string;
+  evidence_warning: string;
+}
+
+export interface StyleBlueprintSpecData {
+  art_direction: string;
+  visual_identity: string;
+  color_palette: string[];
+  lighting: string;
+  character_design_principles: string;
+  environment_style: string;
+  camera_language: string;
+  movement_style: string;
+  editing_pace: string;
+  typography: string;
+  sound_design: string;
+  transition_techniques: string;
+  non_copying_guardrail: string;
+}
+
+export interface StyleBlueprintData {
+  id: string;
+  collection_id: string | null;
+  title: string;
+  version_no: number;
+  approval_status: string;
+  blueprint: StyleBlueprintSpecData;
+  markdown_content: string;
+  versions_history: Array<{ version_no: number; change_note: string; created_at: string }>;
+  source_reference_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CaptionWordData {
+  word: string;
+  start_sec: number;
+  end_sec: number;
+  highlight: boolean;
+}
+
+export interface CaptionGroupData {
+  group_index: number;
+  start_sec: number;
+  end_sec: number;
+  text: string;
+  words: CaptionWordData[];
+}
+
+export interface CaptionTrackData {
+  id: string;
+  project_id: string;
+  title: string;
+  preset: 'TIKTOK_BOLD_POP' | 'CINEMATIC_CLEAN' | 'NEON_KARAOKE';
+  grouping_mode: 'SEMANTIC_PHRASE' | 'GROUP_1_3_WORDS' | 'SENTENCE';
+  timing_source: 'PROVIDER_SYNCED' | 'AUDIO_ANALYSIS_DRAFT' | 'USER_EDITED';
+  timing_provenance_note: string;
+  proofread_status: 'DRAFT' | 'APPROVED';
+  original_transcript: string;
+  transcript_approved: boolean;
+  semantic_audit?: {
+    verbatim_preserved: boolean;
+    unicode_nfc_valid: boolean;
+    broken_compounds_count: number;
+    dangling_connectors_count: number;
+    warnings: string[];
+  } | null;
+  word_count: number;
+  words: CaptionWordData[];
+  groups: CaptionGroupData[];
+  highlighted_keywords: string[];
+  ass_content: string;
+  words_json_url: string | null;
+  captions_ass_url: string | null;
+  updated_at: string;
+}
+
+export interface StoryboardQualityAuditData {
+  project_id: string;
+  overall_status: 'PASS' | 'PASS_WITH_WARNINGS' | 'FAIL';
+  scene_count: number;
+  unique_cameras: number;
+  unique_environments: number;
+  criteria: Array<{
+    criterion_key: string;
+    label: string;
+    status: 'PASS' | 'WARNING' | 'FAIL';
+    detail: string;
+  }>;
+  scene_scores: Array<{
+    scene_id: string;
+    scene_code: string;
+    title: string;
+    duration_sec: number;
+    camera: string;
+    environment: string;
+    character_pose: string;
+    action_summary: string;
+    review_status: 'PENDING' | 'APPROVED' | 'NEEDS_REVISION';
+    has_concrete_action: boolean;
+    narration_aligned: boolean;
+  }>;
+}
+
+export interface ContactSheetData {
+  project_id: string;
+  scene_count: number;
+  contact_sheet_url: string;
+  contact_sheet_path: string;
+  scenes: Array<Record<string, unknown>>;
+}
+
+export interface ScenePreviewData {
+  project_id: string;
+  scene_id: string;
+  scene_code: string;
+  review_status: string;
+  preview_video_url: string | null;
+  still_image_url: string | null;
+  duration_sec: number;
+  width: number;
+  height: number;
+}
+
+export interface HardwareProfileData {
+  gpu_name: string;
+  total_ram_gb: number;
+  cuda_available: boolean;
+  recommended_preset: string;
+  recommended_three_concurrency: number;
+  gl_backend: string;
+  high_res_1440p_warning: string;
+  optimization_rules: string[];
+}
+
+export interface RenderQAReportData {
+  overall_status: 'PASS' | 'PASS_WITH_WARNINGS' | 'FAIL';
+  hardware_profile: HardwareProfileData;
+  checks: Array<{
+    check_key: string;
+    label: string;
+    status: 'PASS' | 'WARNING' | 'FAIL';
+    detail: string;
+  }>;
+  markdown_report: string;
+}
+
+export interface DualRenderResultData {
+  preset_key: string;
+  target_width: number;
+  target_height: number;
+  fps: number;
+  clean_master: Record<string, unknown> | null;
+  captioned_final: Record<string, unknown> | null;
+  qa_report: RenderQAReportData;
+  report_markdown_path: string | null;
+}
+
+// ---------- M10.3: Flat Vector Music Video Engine ----------
+
+export interface FlatVectorCatalogData {
+  production_mode: string;
+  supported_aspect_ratios: Array<{
+    key: '16:9' | '9:16';
+    label: string;
+    width: number;
+    height: number;
+    fps: number;
+  }>;
+  colors: Array<{ key: string; label: string; bg: string; text: string; accent: string }>;
+  assets: Array<{ kind: string; label: string; category: string }>;
+  layouts: Array<{ key: string; label: string }>;
+  typography_styles: Array<{ key: string; label: string }>;
+  transitions: Array<{ key: string; label: string }>;
+  saved_style_presets: Array<{
+    id: string;
+    title: string;
+    version_no: number;
+    approval_status: string;
+    color_presets: string[];
+    typography_presets: string[];
+    asset_collection: string[];
+    scene_templates: string[];
+    transition_presets: string[];
+    music_sync_settings: Record<string, unknown>;
+    updated_at: string | null;
+  }>;
+}
+
+export interface FlatVectorDualAspectRenderData {
+  project_id: string;
+  production_mode: string;
+  preview_render: Record<string, unknown> | null;
+  horizontal_16_9: Record<string, unknown> | null;
+  vertical_9_16: Record<string, unknown> | null;
+  qa_horizontal: RenderQAReportData | null;
+  qa_vertical: RenderQAReportData | null;
+  report_markdown_path: string | null;
+}
+
+// ---------- M10.4: Advanced Visual Quality & Diversity Engine ----------
+
+export interface LookDevSpecData {
+  exposure: number;
+  contrast: number;
+  saturation: number;
+  temperature: number;
+  tint: number;
+  color_grading: string;
+  bloom: number;
+  depth_of_field: number;
+  vignette: number;
+  film_grain: number;
+  ambient_lighting: number;
+  shadows: number;
+  highlights: number;
+}
+
+export interface VisualStyleBlueprintData {
+  style_key: string;
+  label: string;
+  tagline: string;
+  recommended_renderer: string;
+  art_direction: string;
+  visual_language: string;
+  color_palette: string[];
+  lighting: string;
+  composition: string;
+  texture: string;
+  character_design: string;
+  environment_design: string;
+  camera_language: string;
+  motion_style: string;
+  typography: string;
+  background_treatment: string;
+  transition_style: string;
+  default_look_dev: LookDevSpecData;
+  vector_clean_mode: boolean;
+}
+
+export interface VisualDiversityCatalogData {
+  styles: VisualStyleBlueprintData[];
+  shot_types: Array<{ key: string; label: string; default_pos: string }>;
+  asset_categories: Array<{ key: string; label: string }>;
+  image_providers: Array<{
+    provider: string;
+    label: string;
+    cost_tier: string;
+    is_free: boolean;
+    requires_api_billing: boolean;
+    active_in_free_only: boolean;
+    available: boolean;
+    note: string;
+  }>;
+  free_only_active: boolean;
+  creative_memory: {
+    reference_videos: Array<{ id: string; title: string; platform: string }>;
+    style_blueprints: Array<{ id: string; title: string; approval_status: string; version_no: number }>;
+    character_profiles: Array<{ id: string; name: string; description: string; spec: Record<string, unknown> }>;
+    environment_presets: Array<{ id: string; name: string; description: string; spec: Record<string, unknown> }>;
+  };
+}
+
+export interface VisualCreativeBriefData {
+  id: string;
+  project_id: string;
+  style_key: string;
+  style_blueprint_id: string | null;
+  title: string;
+  generation_source: string;
+  approval_status: string;
+  version_no: number;
+  input_context: Record<string, unknown>;
+  brief: Record<string, unknown>;
+  creative_memory_refs: Record<string, unknown>;
+  look_dev: LookDevSpecData;
+  updated_at: string;
+}
+
+export interface KeyframeCandidateData {
+  id: string;
+  asset_id: string;
+  image_url: string;
+  scene_id: string | null;
+  provider: string;
+  model: string;
+  prompt: string;
+  asset_category: string;
+  style_blueprint_id: string | null;
+  project_id: string;
+  reference_images: string[];
+  generation_version: number;
+  usage_rights_note: string | null;
+  resolution: string;
+  status: string;
+  revision_note: string | null;
+  metrics: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface KeyframeCompareData {
+  project_id: string;
+  scene_id: string | null;
+  candidates: KeyframeCandidateData[];
+  differences_summary: string[];
+  recommended_candidate_id: string | null;
+  has_approved_keyframe: boolean;
+}
+
+export interface ShotDiversityReportData {
+  project_id: string;
+  total_scenes: number;
+  unique_shot_types: number;
+  unique_styles: number;
+  consecutive_shot_repeats: number;
+  consecutive_position_repeats: number;
+  diversity_score_pct: number;
+  status: 'PASS' | 'WARNING' | 'FAIL';
+  warnings: string[];
+  recommendations: string[];
+  scenes: Array<{
+    scene_code: string;
+    title: string;
+    style_key: string;
+    shot_type: string;
+    subject_position: string;
+    camera_motion: string;
+    environment_name: string;
+    has_approved_keyframe: boolean;
+  }>;
+}
+
+export interface VisualQAReportData {
+  project_id: string;
+  overall_status: 'PASS' | 'PASS_WITH_WARNINGS' | 'FAIL';
+  checks: Array<{
+    check_key: string;
+    label: string;
+    status: 'PASS' | 'WARNING' | 'FAIL';
+    detail: string;
+    evidence?: string | null;
+  }>;
+  warnings_count: number;
+  fails_count: number;
+  contact_sheet_url: string | null;
+  contact_sheet_path: string | null;
+}
+
+// ---------- M11.1: EXPLAINER_2D Production Engine ----------
+
+export interface Explainer2DCatalogData {
+  production_mode: string;
+  free_only_active: boolean;
+  themes: Array<{ key: string; label: string; accent: string }>;
+  composition_presets: Array<{ key: string; label: string }>;
+  transition_presets: Array<{ key: string; label: string }>;
+  objects: Array<{ kind: string; label: string }>;
+  character_actions: Array<{ key: string; label: string }>;
+  camera_motions: Array<{ key: string; label: string }>;
+  water_states: Array<{ key: string; label: string }>;
+  caption_provenance_values: string[];
+  reusable_components: string[];
+}
+
+export interface Explainer2DRenderResultData {
+  project_id: string;
+  production_mode: string;
+  preset: string;
+  width: number;
+  height: number;
+  fps: number;
+  render_output: Record<string, unknown>;
+  contact_sheet_url: string | null;
+  contact_sheet_path: string | null;
+  qa_overall_status: 'PASS' | 'PASS_WITH_WARNINGS' | 'FAIL';
+  qa_checks: Array<{
+    check_key: string;
+    label: string;
+    status: 'PASS' | 'WARNING' | 'FAIL';
+    detail: string;
+  }>;
+}
+
+// ---------- Free Creative Asset & Vietnamese Audio Integration ----------
+
+export interface ExternalImageProviderInfo {
+  provider_key: string;
+  display_name: string;
+  provider_category: 'FREE_LOCAL' | 'FREE_WEB_MANUAL' | 'SUBSCRIPTION_INCLUDED' | 'PAID_DISABLED';
+  website_url: string | null;
+  creation_method: 'MANUAL' | 'API' | 'LOCAL';
+  is_free_only_allowed: boolean;
+  supports_svg: boolean;
+  supports_transparency: boolean;
+  download_guidance_vi: string;
+  license_warning_vi: string;
+  automation_note_vi: string;
+}
+
+export interface ImagePromptBuildResponse {
+  provider_key: string;
+  provider_display_name: string;
+  provider_category: string;
+  website_url: string | null;
+  prompt_en: string;
+  prompt_vi_summary: string;
+  negative_prompt_hint: string;
+  recommended_aspect_ratio: string;
+  download_guidance_vi: string;
+  license_warning_vi: string;
+}
+
+export interface CreativeAssetItem {
+  id: string;
+  project_id: string;
+  asset_id: string;
+  bible_id: string | null;
+  scene_id: string | null;
+  title: string;
+  asset_role: string;
+  asset_origin: string;
+  origin_badge_vi: string;
+  provider: string;
+  provider_category: string;
+  model: string | null;
+  source_url: string | null;
+  original_prompt: string;
+  reference_asset_ids: string[];
+  creation_method: string;
+  license_note: string;
+  commercial_usage_status: string;
+  aspect_ratio: string;
+  width: number | null;
+  height: number | null;
+  has_transparency: boolean;
+  expression_tag: string | null;
+  pose_tag: string | null;
+  lighting_variant: string;
+  svg_layers: { layers?: Array<{ id: string; label: string }>; colors?: string[]; inkscape_compatible?: boolean };
+  version_no: number;
+  approval_status: 'DRAFT' | 'APPROVED' | 'REJECTED';
+  qa_report: {
+    overall_status?: 'PASS' | 'WARN' | 'FAIL';
+    checks?: Array<{ check_key: string; label_vi: string; status: 'PASS' | 'WARN' | 'FAIL'; detail_vi: string }>;
+  };
+  mime_type: string;
+  size_bytes: number;
+  asset_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreativeAssetStudioWorkspaceData {
+  project_id: string;
+  free_only_policy: Record<string, unknown>;
+  providers: ExternalImageProviderInfo[];
+  vector_and_raster_tools: Array<{
+    tool_key: string;
+    name: string;
+    official_url: string;
+    installed_locally: boolean;
+    handoff_mode: string;
+    capabilities: string[];
+  }>;
+  assets: CreativeAssetItem[];
+  character_bibles: Array<{ id: string; name: string; description: string; locked: boolean }>;
+  environment_bibles: Array<{ id: string; name: string; description: string; locked: boolean }>;
+  scenes: Array<{ id: string; scene_order: number; title: string; selected_image_asset_id: string | null }>;
+}
+
+export interface AudioQACheckItemData {
+  check_key: string;
+  label_vi: string;
+  status: 'PASS' | 'WARN' | 'FAIL';
+  measured_value: string;
+  detail_vi: string;
+}
+
+export interface AudioQAReportData {
+  overall_status: 'PASS' | 'WARN' | 'FAIL';
+  sample_rate_hz: number;
+  duration_sec: number;
+  peak_dbfs: number;
+  rms_dbfs: number;
+  clipped_samples: number;
+  silence_ratio_pct: number;
+  leading_silence_sec: number;
+  trailing_silence_sec: number;
+  pronunciation_status: 'PENDING_REVIEW' | 'APPROVED' | 'NEEDS_EDIT';
+  checks: AudioQACheckItemData[];
+}
+
+export interface VoiceTrackItemData {
+  id: string;
+  project_id: string;
+  scene_id: string | null;
+  track_type: string;
+  title: string;
+  voice_id: string | null;
+  provider: string;
+  model: string | null;
+  transcript_text: string;
+  asset_id: string | null;
+  audio_url: string | null;
+  duration_ms: number | null;
+  volume_db: number;
+  ducking_enabled: boolean;
+  rights_note: string | null;
+  approval_status: string;
+  waveform: number[];
+  qa_report: AudioQAReportData | null;
+  sidecar_metrics: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface VoiceStudioWorkspaceData {
+  project_id: string;
+  free_only_policy: Record<string, unknown>;
+  sidecar_health: {
+    ok: boolean;
+    sidecar_mode?: string;
+    low_ram_warning?: boolean;
+    memory?: { total_ram_mb: number; avail_ram_mb: number; used_pct: number };
+    active_jobs?: string[];
+  };
+  providers: Array<{
+    provider_key: string;
+    class_name: string;
+    display_name: string;
+    tier: 'PRIMARY' | 'OPTIONAL' | 'MANUAL_FALLBACK' | 'PAID_DISABLED';
+    provider_category: string;
+    license_name: string;
+    is_active: boolean;
+    estimated_peak_ram_mb: number;
+    sample_rate_hz: number;
+    avg_rtf_measured: number | null;
+    voices: Array<{ id: string; label: string; gender: string }>;
+    notes_vi: string;
+  }>;
+  audacity_workflow: {
+    tool_name: string;
+    official_url: string;
+    installed_locally: boolean;
+    handoff_mode: string;
+  };
+  tracks: VoiceTrackItemData[];
 }

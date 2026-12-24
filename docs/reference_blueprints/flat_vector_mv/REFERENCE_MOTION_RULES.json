@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "motion_philosophy": "Controlled, beat-locked, graphic easing — zero arbitrary random jitter.",
+  "easing_presets": {
+    "entrance": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "exit": "cubic-bezier(0.64, 0, 0.78, 0)",
+    "beat_bounce": "spring(damping=13, stiffness=190)",
+    "vehicle_glide": "linear_with_smooth_endpoints"
+  },
+  "horizontal_motion_rules": {
+    "primary_motif_direction": "LTR_OR_RTL_BY_SECTION",
+    "parallax_depth_layers": [
+      { "layer": 0, "role": "SKY_AND_SHAPES", "speed_multiplier": 0.15 },
+      { "layer": 1, "role": "FAR_CITY_AND_CLOUDS", "speed_multiplier": 0.35 },
+      { "layer": 2, "role": "TRACK_AND_STATIONS", "speed_multiplier": 0.65 },
+      { "layer": 3, "role": "HERO_VEHICLE_AND_CHARACTERS", "speed_multiplier": 1.0 },
+      { "layer": 4, "role": "FOREGROUND_ACCENTS_AND_TYPOGRAPHY", "speed_multiplier": 1.15 }
+    ]
+  },
+  "beat_reactivity": {
+    "pulse_decay_sec": 0.2,
+    "chorus_scale_pulse_max": 0.055,
+    "verse_scale_pulse_max": 0.025,
+    "shape_rotation_on_beat_deg": 12,
+    "section_change_triggers_color_shift": true
+  },
+  "transitions": [
+    "OBJECT_SWEEP",
+    "HORIZONTAL_WIPE",
+    "VERTICAL_WIPE",
+    "SHAPE_CIRCLE_EXPAND",
+    "MASK_REVEAL",
+    "TYPOGRAPHY_ZOOM",
+    "MATCH_MOVEMENT",
+    "COLOR_TRANSFORM"
+  ],
+  "timing_provenance_policy": [
+    "PROVIDER_SYNCED",
+    "AUDIO_ANALYSIS_DRAFT",
+    "USER_EDITED"
+  ]
+}

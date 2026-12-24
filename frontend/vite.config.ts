@@ -7,9 +7,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    resolve: {
+      dedupe: ['react', 'react-dom', 'remotion'],
+    },
     server: {
       host: '127.0.0.1',
       port: 5173,
+      fs: {
+        allow: ['..'],
+      },
       proxy: {
         '/api': {
           target: apiTarget,

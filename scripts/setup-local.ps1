@@ -54,12 +54,19 @@ Write-Host "[INFO] Chạy Alembic migration (SQLite WAL)..."
 & .\.venv\Scripts\alembic.exe upgrade head
 Pop-Location
 
-# 3. Frontend dependencies
+# 3. Frontend & Remotion dependencies
 if (-not $SkipFrontendInstall) {
     Push-Location "frontend"
     Write-Host "[INFO] Cài đặt dependencies frontend..."
     & npm.cmd install
     Pop-Location
+
+    if (Test-Path "remotion\package.json") {
+        Push-Location "remotion"
+        Write-Host "[INFO] Cài đặt dependencies Remotion Video Engine (M10)..."
+        & npm.cmd install
+        Pop-Location
+    }
 }
 
 Write-Host "=== Hoàn tất cài đặt! Chạy .\scripts\start-local.ps1 để khởi động ứng dụng. ===" -ForegroundColor Green

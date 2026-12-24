@@ -83,7 +83,7 @@ class AudioTrack(Base):
     )
     track_type: Mapped[str] = mapped_column(
         String(32), nullable=False, default="VOICEOVER", index=True
-    )  # VOICEOVER | MUSIC | SFX | AMBIENCE
+    )  # VOICEOVER | MUSIC | SFX | AMBIENCE | SONG_FULL | SONG_VOCAL | INSTRUMENTAL | DIALOGUE
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     speaker_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     voice_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -98,6 +98,13 @@ class AudioTrack(Base):
     start_offset_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     ducking_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     rights_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audio_role: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="VOICEOVER"
+    )  # SONG_FULL | SONG_VOCAL | INSTRUMENTAL | VOICEOVER | DIALOGUE | MUSIC | SFX
+    bpm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    waveform_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    beat_markers_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="DRAFT")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="READY")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, index=True
@@ -165,6 +172,16 @@ class RenderOutput(Base):
     video_codec: Mapped[str | None] = mapped_column(String(64), nullable=True)
     audio_codec: Mapped[str | None] = mapped_column(String(64), nullable=True)
     has_audio: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    render_engine: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="FFMPEG", index=True
+    )  # FFMPEG | REMOTION
+    production_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="CINEMATIC_AI"
+    )  # MOTION_GRAPHICS | CINEMATIC_AI | REAL_FOOTAGE
+    caption_variant: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="STANDARD"
+    )  # STANDARD | CLEAN_MASTER | CAPTIONED_FINAL
+    qa_report_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     ffmpeg_log: Mapped[str] = mapped_column(Text, nullable=False, default="")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="SUCCEEDED", index=True)
     timeline_snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
@@ -224,4 +241,81 @@ class ContinuityIssue(Base):
     resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class MotionComposition(Base):
+    __tablename__ = "motion_compositions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    project_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    production_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="MOTION_GRAPHICS"
+    )  # MOTION_GRAPHICS | CINEMATIC_AI | REAL_FOOTAGE
+    aspect_ratio: Mapped[str] = mapped_column(String(16), nullable=False, default="9:16")
+    width: Mapped[int] = mapped_column(Integer, nullable=False, default=1080)
+    height: Mapped[int] = mapped_column(Integer, nullable=False, default=1920)
+    fps: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    composition_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="DRAFT")
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class SongProject(Base):
+    __tablename__ = "song_projects"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    project_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    genre: Mapped[str] = mapped_column(String(80), nullable=False, default="V-Pop / Modern Pop")
+    mood: Mapped[str] = mapped_column(String(120), nullable=False, default="Truyền cảm hứng, hiện đại")
+    vocal_style: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="Giọng nữ trong trẻo, giàu cảm xúc"
+    )
+    tempo_bpm: Mapped[int] = mapped_column(Integer, nullable=False, default=108)
+    musical_key: Mapped[str] = mapped_column(String(32), nullable=False, default="C Major")
+    language: Mapped[str] = mapped_column(String(32), nullable=False, default="vi")
+    target_duration_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=45)
+    instrumental_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    lyrics_sections_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    full_lyrics_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    music_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    lyrics_approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="DRAFT")
+    music_approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="DRAFT")
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    versions_history_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    originality_check_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    selected_song_track_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("audio_tracks.id", ondelete="SET NULL"), nullable=True
+    )
+    timeline_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )

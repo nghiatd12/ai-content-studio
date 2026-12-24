@@ -59,6 +59,9 @@ class Project(Base):
     aspect_ratio: Mapped[str] = mapped_column(String(16), nullable=False, default="16:9")
     target_duration_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     language: Mapped[str] = mapped_column(String(32), nullable=False, default="vi")
+    audio_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="NARRATION", index=True
+    )  # MUSIC_VIDEO | NARRATION | HYBRID
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
