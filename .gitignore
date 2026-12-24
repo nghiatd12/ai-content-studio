@@ -22,10 +22,17 @@ data/
 *.db-shm
 *.sqlite3
 
-# Node / Frontend
+# Reference / target videos (third-party media, keep local only)
+target-video/
+
+# Node / Frontend / Remotion
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/*.tsbuildinfo
+remotion/node_modules/
+remotion/out/
+remotion/.remotion/
 npm-debug.log*
 
 # Logs & OS
