@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import shutil
 import subprocess
 import uuid
@@ -15,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.logging import redact_secrets
 from app.core.storage import detect_ffmpeg, ensure_project_storage, ensure_storage_root
 from app.models.entities import Project
 from app.models.production import AudioTrack
@@ -34,6 +36,8 @@ from app.schemas.voice_studio import (
     VoiceTrackOut,
     VoiceTrackProcessRequest,
 )
+
+logger = logging.getLogger("ai_content_studio.services.voice_studio")
 
 
 def _compute_waveform_peaks(samples: np.ndarray, num_bars: int = 64) -> list[float]:
@@ -201,7 +205,17 @@ def _ffmpeg_process_wav(
     cmd.extend(["-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(dst_wav)])
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90, check=False)
     if proc.returncode != 0 or not dst_wav.exists():
-        raise HTTPException(status_code=500, detail=f"FFmpeg xử lý âm thanh thất bại: {proc.stderr[-300:]}")
+        ref = uuid.uuid4().hex[:12]
+        logger.warning(
+            "FFmpeg audio processing failed (ref=%s, returncode=%s): stderr_tail=%s",
+            ref,
+            proc.returncode,
+            redact_secrets((proc.stderr or "").strip()[-2000:]),
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"FFmpeg xử lý âm thanh thất bại. Xem log backend để biết chi tiết (mã tham chiếu: {ref}).",
+        )
 
 
 def _track_to_out(db: Session, track: AudioTrack) -> VoiceTrackOut:

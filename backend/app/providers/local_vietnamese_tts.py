@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import sys
 import tempfile
@@ -13,8 +14,46 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.core.config import REPO_ROOT
+from app.core.logging import redact_secrets
+
+logger = logging.getLogger("ai_content_studio.providers.local_tts")
 
 SIDECAR_SCRIPT = REPO_ROOT / "backend" / "app" / "workers" / "tts_sidecar.py"
+
+GENERIC_HEALTH_ERROR_VI = "Không thể kiểm tra tiến trình sidecar TTS. Xem log backend để biết chi tiết."
+_SAFE_SIDECAR_ERRORS: dict[str, tuple[int, str]] = {
+    "INSUFFICIENT_RAM": (
+        507,
+        "Không đủ RAM trống để nạp model TTS cục bộ an toàn. Hãy đóng bớt ứng dụng rồi thử lại.",
+    ),
+}
+
+
+def safe_sidecar_error(error_code: str, ref: str) -> tuple[int, str]:
+    """Map a sidecar error code to a fixed client-safe (status, message).
+
+    Never includes stderr, tracebacks, filesystem paths or exception text.
+    """
+    if error_code in _SAFE_SIDECAR_ERRORS:
+        return _SAFE_SIDECAR_ERRORS[error_code]
+    return (
+        500,
+        f"Lỗi tạo giọng đọc cục bộ. Xem log backend để biết chi tiết (mã tham chiếu: {ref}).",
+    )
+
+
+def _log_sidecar_failure(
+    action: str, ref: str, *, returncode: int | None, parsed_error: Any, stderr: str | None
+) -> None:
+    """Log sidecar failure details internally only, with secrets redacted and size bounded."""
+    logger.warning(
+        "TTS sidecar %s failed (ref=%s, returncode=%s): error=%s stderr_tail=%s",
+        action,
+        ref,
+        returncode,
+        redact_secrets(str(parsed_error or ""))[:500],
+        redact_secrets((stderr or "").strip()[-2000:]),
+    )
 
 KORVATTS_VOICES = [
     {"id": "bao_kim", "label": "Bảo Kim (Nữ · Chuẩn truyền cảm)", "gender": "F"},
@@ -71,22 +110,34 @@ class LocalTTSSidecarManager:
         return sys.executable
 
     def health(self) -> dict[str, Any]:
-        proc = subprocess.run(
-            [self._python_exe(), str(SIDECAR_SCRIPT), "--action", "health"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        for line in proc.stdout.splitlines():
+        try:
+            proc = subprocess.run(
+                [self._python_exe(), str(SIDECAR_SCRIPT), "--action", "health"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            _log_sidecar_failure("health", "health", returncode=None, parsed_error=type(exc).__name__, stderr="")
+            return self._health_error()
+        for line in (proc.stdout or "").splitlines():
             if line.startswith("TTS_SIDECAR_JSON:"):
-                data = json.loads(line[len("TTS_SIDECAR_JSON:"):])
+                try:
+                    data = json.loads(line[len("TTS_SIDECAR_JSON:"):])
+                except json.JSONDecodeError:
+                    break
                 data["active_jobs"] = list(self._active_procs.keys())
                 data["sidecar_mode"] = "ISOLATED_SUBPROCESS_LAZY_LOAD"
                 return data
+        _log_sidecar_failure("health", "health", returncode=proc.returncode, parsed_error=None, stderr=proc.stderr)
+        return self._health_error()
+
+    def _health_error(self) -> dict[str, Any]:
         return {
             "ok": False,
-            "error": proc.stderr[-400:] or "Không thể kiểm tra tiến trình sidecar TTS.",
+            "error": GENERIC_HEALTH_ERROR_VI,
+            "error_code": "TTS_SIDECAR_HEALTH_FAILED",
             "active_jobs": list(self._active_procs.keys()),
             "sidecar_mode": "ISOLATED_SUBPROCESS_LAZY_LOAD",
         }
@@ -176,12 +227,22 @@ class LocalTTSSidecarManager:
             parsed: dict[str, Any] | None = None
             for line in (stdout or "").splitlines():
                 if line.startswith("TTS_SIDECAR_JSON:"):
-                    parsed = json.loads(line[len("TTS_SIDECAR_JSON:"):])
+                    try:
+                        parsed = json.loads(line[len("TTS_SIDECAR_JSON:"):])
+                    except json.JSONDecodeError:
+                        parsed = None
 
             if proc.returncode != 0 or not parsed or not parsed.get("ok"):
-                err_msg = (parsed or {}).get("error") or (stderr or "").strip()[-400:] or "Lỗi tạo giọng đọc cục bộ."
-                status_code = 507 if (parsed or {}).get("error_code") == "INSUFFICIENT_RAM" else 500
-                raise HTTPException(status_code=status_code, detail=err_msg)
+                error_code = str((parsed or {}).get("error_code") or "TTS_SIDECAR_FAILED")
+                _log_sidecar_failure(
+                    "synthesize",
+                    jid,
+                    returncode=proc.returncode,
+                    parsed_error=(parsed or {}).get("error"),
+                    stderr=stderr,
+                )
+                status_code, message = safe_sidecar_error(error_code, jid)
+                raise HTTPException(status_code=status_code, detail=message)
 
             parsed["job_id"] = jid
             return parsed

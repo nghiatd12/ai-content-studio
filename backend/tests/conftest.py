@@ -1,5 +1,66 @@
 from __future__ import annotations
 
+# --- Test isolation (must run before any `app` import) -----------------------
+# app.db.session builds its engine at import time from DATABASE_URL, and the
+# FastAPI lifespan opens SessionLocal. Force a throwaway DB + storage for the
+# whole test session so pytest can never touch data/ai_content_studio.db or the
+# real storage/ tree, and blank API keys so no live provider can be reached.
+import atexit as _atexit
+import os as _os
+import shutil as _shutil
+import tempfile as _tempfile
+from pathlib import Path as _Path
+
+_REPO_ROOT = _Path(__file__).resolve().parents[2]
+_PROTECTED_DIRS = [(_REPO_ROOT / "data").resolve(), (_REPO_ROOT / "storage").resolve()]
+_SESSION_TMP = _Path(_tempfile.mkdtemp(prefix="acs_pytest_session_"))
+_os.environ["DATABASE_URL"] = f"sqlite:///{(_SESSION_TMP / 'session.db').as_posix()}"
+_os.environ["STORAGE_ROOT"] = str(_SESSION_TMP / "storage")
+_os.environ["AUDIO_MODE"] = "FREE_ONLY"
+_os.environ["ALLOW_PAID_PROVIDERS"] = "false"
+_os.environ["ALLOW_PAID_API_CALLS"] = "false"
+_os.environ["ENABLE_AUTO_BILLING"] = "false"
+if _os.environ.get("RUN_LIVE_GEMINI_SMOKE") != "1":
+    _os.environ["GEMINI_BILLING_TIER"] = "UNKNOWN"
+    for _key in (
+        "GEMINI_API_KEY",
+        "ELEVENLABS_API_KEY",
+        "MUREKA_API_KEY",
+        "KLING_ACCESS_KEY",
+        "KLING_SECRET_KEY",
+        "GOOGLE_CLOUD_TTS_CREDENTIALS",
+    ):
+        _os.environ[_key] = ""
+_atexit.register(_shutil.rmtree, _SESSION_TMP, True)
+
+
+def _is_protected(path: _Path) -> bool:
+    resolved = path.resolve()
+    return any(resolved == d or resolved.is_relative_to(d) for d in _PROTECTED_DIRS)
+
+
+def _assert_test_isolation() -> None:
+    import pytest as _pytest
+
+    from app.core.config import get_settings
+    from app.db.session import engine as _engine
+
+    settings = get_settings()
+    db_path = _engine.url.database
+    problems = []
+    if not db_path or db_path == ":memory:":
+        problems.append(f"unexpected engine database: {db_path!r}")
+    elif _is_protected(_Path(db_path)):
+        problems.append(f"engine points at real local data: {db_path}")
+    if _is_protected(settings.resolved_storage_root):
+        problems.append(f"storage root points at real storage: {settings.resolved_storage_root}")
+    if problems:
+        _pytest.exit("REFUSING TO RUN TESTS: " + "; ".join(problems), returncode=2)
+
+
+_assert_test_isolation()
+# -----------------------------------------------------------------------------
+
 from collections.abc import Generator
 from pathlib import Path
 from typing import TypeVar
