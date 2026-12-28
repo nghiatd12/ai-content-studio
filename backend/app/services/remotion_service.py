@@ -28,6 +28,7 @@ from app.models import (
     ApprovalTargetType,
     Asset,
     AudioTrack,
+    CaptionTrack,
     GenerationJob,
     JobEvent,
     JobStatus,
@@ -87,10 +88,10 @@ def _scene_code(order: int) -> str:
     return f"SC-{order:02d}"
 
 
-def _dimensions_for_aspect(aspect_ratio: str) -> tuple[int, int]:
+def _dimensions_for_aspect(aspect_ratio: str, *, preview_mode: bool = False) -> tuple[int, int]:
     if aspect_ratio == "16:9":
-        return 1920, 1080
-    return 1080, 1920
+        return (960, 540) if preview_mode else (1920, 1080)
+    return (540, 960) if preview_mode else (1080, 1920)
 
 
 def _detect_node_executable() -> str | None:
@@ -308,9 +309,9 @@ def _infer_scene_visuals(
             )
             backdrop_type = "FOOTAGE_ONLY"
             actors = []
-        elif sc.primary_image_asset_id:
+        elif sc.selected_image_asset_id:
             media_layer = MotionMediaLayerSpec(
-                asset_url=_asset_url(sc.primary_image_asset_id),
+                asset_url=_asset_url(sc.selected_image_asset_id),
                 media_type="IMAGE",
                 fit="COVER",
                 ken_burns="ZOOM_IN" if idx % 2 == 0 else "PAN_RIGHT",
@@ -483,8 +484,13 @@ def _compute_total_sec_and_frames(comp: MotionCompositionPayload) -> tuple[float
     return round(total_frames / fps, 2), total_frames
 
 
-def _serialize_record(rec: MotionComposition) -> RemotionCompositionRecordResponse:
+def _serialize_record(
+    rec: MotionComposition,
+    caption_overlay: dict[str, Any] | None = None,
+) -> RemotionCompositionRecordResponse:
     comp = MotionCompositionPayload.model_validate(rec.composition_json)
+    if caption_overlay is not None and comp.caption_overlay is None:
+        comp = comp.model_copy(update={"caption_overlay": caption_overlay})
     total_sec, total_frames = _compute_total_sec_and_frames(comp)
     return RemotionCompositionRecordResponse(
         id=rec.id,
@@ -584,12 +590,24 @@ def get_remotion_workspace(db: Session, project_id: str) -> RemotionWorkspaceRes
         .limit(8)
         .all()
     )
+    caption_track = (
+        db.query(CaptionTrack)
+        .filter(CaptionTrack.project_id == project.id)
+        .order_by(CaptionTrack.updated_at.desc())
+        .first()
+    )
+    preview_caption_overlay: dict[str, Any] | None = None
+    if caption_track is not None:
+        from app.services import caption_engine_service
+
+        preview_caption_overlay = caption_engine_service.build_caption_overlay_payload(caption_track)
+
     return RemotionWorkspaceResponse(
         project_id=project.id,
         project_title=project.title,
         project_aspect_ratio=project.aspect_ratio,
         runtime=get_remotion_runtime_status(),
-        composition_record=_serialize_record(rec),
+        composition_record=_serialize_record(rec, caption_overlay=preview_caption_overlay),
         available_voiceovers=voiceovers,
         available_music=musics,
         selected_takes_count=selected_takes_count,
@@ -799,6 +817,15 @@ def generate_motion_config(
     return _serialize_record(rec)
 
 
+def _scene_content_signature(
+    scene: MotionSceneSpec,
+    comp: MotionCompositionPayload | None = None,
+) -> str:
+    from app.services import scene_review_service
+
+    return scene_review_service.compute_scene_approval_fingerprint(scene, comp)
+
+
 def save_motion_composition(
     db: Session,
     project_id: str,
@@ -830,6 +857,35 @@ def save_motion_composition(
         )
         db.add(rec)
     else:
+        old_comp = MotionCompositionPayload.model_validate(rec.composition_json)
+        old_by_id = {sc.scene_id: sc for sc in old_comp.scenes}
+        for sc in comp.scenes:
+            old_sc = old_by_id.get(sc.scene_id)
+            is_fv = sc.renderer == "FLAT_VECTOR_MV" or isinstance(sc.flat_vector_scene, dict)
+            field_name = "flat_vector_scene" if is_fv else "three_scene"
+            old_container = (
+                getattr(old_sc, field_name, None)
+                if (old_sc is not None and isinstance(getattr(old_sc, field_name, None), dict))
+                else {}
+            )
+            cur_container = getattr(sc, field_name, None)
+            if old_sc is not None and _scene_content_signature(sc, comp) == _scene_content_signature(old_sc, old_comp):
+                if isinstance(cur_container, dict) or old_container.get("reviewStatus") or old_container.get("approvedFingerprint"):
+                    preserved = dict(cur_container or {})
+                    if "reviewStatus" in old_container:
+                        preserved["reviewStatus"] = old_container["reviewStatus"]
+                    else:
+                        preserved.pop("reviewStatus", None)
+                    if "approvedFingerprint" in old_container:
+                        preserved["approvedFingerprint"] = old_container["approvedFingerprint"]
+                    else:
+                        preserved.pop("approvedFingerprint", None)
+                    setattr(sc, field_name, preserved)
+            elif isinstance(cur_container, dict):
+                updated = dict(cur_container)
+                updated["reviewStatus"] = "PENDING"
+                updated.pop("approvedFingerprint", None)
+                setattr(sc, field_name, updated)
         rec.production_mode = payload.production_mode
         rec.aspect_ratio = payload.aspect_ratio
         rec.width = width
@@ -1005,9 +1061,21 @@ def execute_remotion_render(
         raise ValueError("Cấu hình Remotion chưa có phân cảnh nào để render.")
 
     aspect_ratio = payload.aspect_ratio or rec.aspect_ratio
-    width, height = _dimensions_for_aspect(aspect_ratio)
+    preview_mode = bool(getattr(payload, "preview_mode", False))
+    width, height = _dimensions_for_aspect(aspect_ratio, preview_mode=preview_mode)
     fps: Any = payload.fps or comp.fps or 30
     prod_mode: ProductionModeLiteral = payload.production_mode or comp.production_mode
+
+    if prod_mode == "FLAT_VECTOR_MUSIC_VIDEO" and not preview_mode:
+        from app.services import flat_vector_mv_service
+
+        flat_vector_mv_service.validate_flat_vector_final_render_gate(
+            db,
+            project.id,
+            rec,
+            requested_outputs=[aspect_ratio],
+            fps=int(fps),
+        )
 
     comp = comp.model_copy(
         update={
@@ -1062,11 +1130,16 @@ def execute_remotion_render(
 
     node_bin = _detect_node_executable() or "node"
     env = os.environ.copy()
+    ff_info = detect_ffmpeg()
     extra_paths = [
         str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs"),
         str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "ffmpeg" / "bin"),
     ]
+    if ff_info.get("ffmpeg_path"):
+        extra_paths.insert(0, str(Path(str(ff_info["ffmpeg_path"])).parent))
     env["PATH"] = os.pathsep.join(extra_paths + [env.get("PATH", "")])
+    # Respect laptop 16GB RAM / 4GB VRAM constraint (concurrency 1-2)
+    env.setdefault("REMOTION_CONCURRENCY", "2")
 
     try:
         proc = subprocess.run(

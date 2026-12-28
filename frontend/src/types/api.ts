@@ -1244,6 +1244,81 @@ export interface FilmStoryBibleData {
   updated_at: string;
 }
 
+export type HorrorStoryRightsStatus =
+  | 'ORIGINAL'
+  | 'PUBLIC_DOMAIN'
+  | 'LICENSED'
+  | 'PERMISSION_GRANTED'
+  | 'UNKNOWN';
+export type HorrorStoryVersionKind = 'SOURCE_STORY' | 'ANALYSIS' | 'ADAPTATION' | 'SCREENPLAY';
+
+export interface HorrorStoryVersionItem {
+  id: string;
+  story_id: string;
+  version_no: number;
+  version_kind: HorrorStoryVersionKind;
+  based_on_version_id: string | null;
+  source_version_no: number;
+  title: string;
+  content_text: string;
+  structured_json: Record<string, unknown>;
+  engine: string;
+  ai_generated: boolean;
+  approval_status: string;
+  change_summary: string;
+  approval_note: string;
+  approved_at: string | null;
+  created_at: string;
+}
+
+export interface HorrorStoryItem {
+  id: string;
+  project_id: string;
+  title: string;
+  author: string;
+  source_name: string;
+  source_url: string | null;
+  source_filename: string | null;
+  source_sha256: string;
+  rights_status: HorrorStoryRightsStatus;
+  permission_notes: string;
+  genre: string;
+  expected_duration_sec: number;
+  publication_rights_cleared: boolean;
+  publication_rights_confirmed_at: string | null;
+  publication_rights_confirmation_note: string;
+  versions: HorrorStoryVersionItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HorrorStoryListData {
+  items: HorrorStoryItem[];
+  total: number;
+}
+
+export interface HorrorStoryAnalysisData {
+  story_id: string;
+  version: HorrorStoryVersionItem;
+  engine: 'LOCAL_KEYWORD_RULES';
+  ai_generated: false;
+  analysis: {
+    method: string;
+    human_review_required: boolean;
+    source_paragraph_count: number;
+    source_word_count: number;
+    heuristic_signals: Array<{
+      paragraph_no: number;
+      text_excerpt: string;
+      matched_terms: Record<string, string[]>;
+    }>;
+    entities: Record<string, unknown>;
+    story_structure: Record<string, unknown>;
+    folklore_claims: unknown[];
+    review_note: string;
+  };
+}
+
 export interface ContinuityIssueItem {
   id: string;
   project_id: string;
@@ -1501,6 +1576,615 @@ export type ProductionModeType =
   | 'EXPLAINER_2D'
   | 'STYLIZED_3D_STORY';
 
+export type RemotionSceneRenderer =
+  | 'SVG_2D'
+  | 'THREE_2D_IN_3D'
+  | 'FLAT_VECTOR_MV'
+  | 'LAYERED_2_5D'
+  | 'PREMIUM_3D_CARTOON'
+  | 'EXPLAINER_2D'
+  | 'STYLIZED_3D_STORY';
+
+export interface VideoSkillEntryData {
+  id: string;
+  name: string;
+  summary: string;
+  categories: string[];
+  tags: string[];
+  source_url: string;
+  license_note: string;
+  review_status: string;
+  available: boolean;
+  executions_enabled: boolean;
+  paid_api: boolean;
+  renderer?: string | null;
+  remotion_mode?: RemotionSceneRenderer | null;
+  source_revision?: string | null;
+}
+
+export interface VideoSkillCatalogData {
+  read_only: boolean;
+  total: number;
+  categories: string[];
+  skills: VideoSkillEntryData[];
+}
+
+export type VideoSkillRendererChoice =
+  | 'AUTO'
+  | 'REMOTION'
+  | 'HYPERFRAMES'
+  | 'THREE_JS'
+  | 'GSAP'
+  | 'MANIM_GL'
+  | 'BLENDER_MCP';
+
+export interface VideoSkillRouteRequest {
+  scene: {
+    scene_id: string;
+    title: string;
+    visual_description: string;
+    narration_text?: string;
+    shot_type?: string;
+    camera_movement?: string;
+    duration_sec: number;
+  };
+  storyboard?: {
+    title?: string;
+    summary?: string;
+    visual_direction?: string;
+    scene_titles?: string[];
+  };
+  manual_renderer?: VideoSkillRendererChoice;
+}
+
+export type VideoSkillRendererStage =
+  | 'PRODUCTION'
+  | 'EXPERIMENTAL'
+  | 'EVALUATION_ONLY'
+  | 'DISABLED';
+
+export interface RendererAdapterStatusData {
+  renderer: string;
+  display_name: string;
+  stage: VideoSkillRendererStage;
+  available_locally: boolean;
+  production_enabled: boolean;
+  deterministic_verified: boolean;
+  fallback_renderer: 'REMOTION';
+  supported_categories: string[];
+  license_note: string;
+  notes: string;
+  adapter_path?: string | null;
+  estimated_cost_usd: 0;
+}
+
+export interface VideoSkillRenderersData {
+  primary_renderer: 'REMOTION';
+  free_only_enforced: true;
+  renderers: RendererAdapterStatusData[];
+}
+
+export interface VideoSkillRouteData {
+  category: string;
+  category_label: string;
+  recommended_renderer: string;
+  requested_renderer: VideoSkillRendererChoice;
+  active_renderer: 'REMOTION';
+  remotion_mode: RemotionSceneRenderer;
+  recommended_skill_id: string;
+  active_skill_id: string;
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  reasons: string[];
+  fallback_applied: boolean;
+  fallback_reason: string | null;
+  renderer_stage?: VideoSkillRendererStage;
+  experimental_adapter_available?: boolean;
+  matched_skills?: VideoSkillEntryData[];
+  routing_duration_ms?: number;
+  renderer_input: Record<string, unknown>;
+  execution: { performed: false; network_used: false; estimated_cost_usd: 0 };
+}
+
+export interface VideoSkillStoryboardRouteRequest {
+  storyboard?: {
+    title?: string;
+    summary?: string;
+    visual_direction?: string;
+    scene_titles?: string[];
+  };
+  scenes: Array<{
+    scene_id: string;
+    title: string;
+    visual_description: string;
+    narration_text?: string;
+    shot_type?: string;
+    camera_movement?: string;
+    duration_sec: number;
+  }>;
+  manual_overrides?: Record<string, VideoSkillRendererChoice>;
+}
+
+export interface VideoSkillStoryboardSceneRouteData {
+  scene_id: string;
+  scene_title: string;
+  route: VideoSkillRouteData;
+}
+
+export interface VideoSkillStoryboardRouteData {
+  storyboard_title: string;
+  total_scenes: number;
+  fallback_count: number;
+  renderer_breakdown: Record<string, number>;
+  category_breakdown: Record<string, number>;
+  routing_duration_ms: number;
+  routes: VideoSkillStoryboardSceneRouteData[];
+  execution: { performed: false; network_used: false; estimated_cost_usd: 0 };
+}
+
+export type VideoEngineDemoId =
+  | 'remotion-gsap'
+  | 'threejs-scene'
+  | 'hyperframes-html'
+  | 'remotion-primary';
+
+export interface VideoEngineDemoItemData {
+  id: VideoEngineDemoId;
+  title: string;
+  subtitle: string;
+  renderer: string;
+  stage: VideoSkillRendererStage;
+  composition_id: string;
+  file_name: string;
+  relative_path: string;
+  video_url: string;
+  exists: boolean;
+  size_bytes: number | null;
+  width: number;
+  height: number;
+  fps: number;
+  duration_sec: number;
+  frames: number;
+  codec: string;
+  deterministic_verified: boolean;
+  can_render_locally: boolean;
+  render_command: string;
+  highlights: string[];
+  limitations: string[];
+  estimated_cost_usd: 0;
+}
+
+export interface VideoEngineDemoCatalogData {
+  demos: VideoEngineDemoItemData[];
+  showcase_storyboard: VideoSkillStoryboardRouteRequest;
+  free_only_enforced: true;
+  blender_postponed: true;
+}
+
+export interface VideoEngineDemoRenderData {
+  demo_id: VideoEngineDemoId;
+  ok: boolean;
+  status: 'COMPLETED' | 'FALLBACK_RECOMMENDED';
+  elapsed_ms: number;
+  output_relative_path: string | null;
+  output_url: string | null;
+  size_bytes: number | null;
+  overwrote_canonical: false;
+  fallback_recommended: boolean;
+  fallback_renderer: 'REMOTION';
+  message: string;
+  estimated_cost_usd: 0;
+}
+
+// =========================================================================
+// M12.2: Character Studio (Reusable Character Profiles, Bible & Storyboard)
+// =========================================================================
+
+export type CharacterSpecies =
+  | 'HUMAN'
+  | 'GHOST'
+  | 'SPIRIT'
+  | 'CREATURE'
+  | 'ANIMAL'
+  | 'BACKGROUND_CHARACTER'
+  | 'FANTASY'
+  | 'ROBOT'
+  | 'OTHER';
+export type CharacterStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+export type CharacterArtStylePreset =
+  | 'CHIBI_HORROR'
+  | 'REALISTIC_3D'
+  | 'STYLIZED_3D'
+  | 'ANIME'
+  | 'CARTOON'
+  | 'PIXAR_INSPIRED'
+  | 'CINEMATIC_REALISM'
+  | 'ILLUSTRATION_2D'
+  | 'CUSTOM';
+export type CharacterReferenceImageType =
+  | 'PORTRAIT'
+  | 'FULL_BODY'
+  | 'FRONT_VIEW'
+  | 'SIDE_VIEW'
+  | 'BACK_VIEW'
+  | 'FACE_CLOSEUP'
+  | 'EXPRESSION'
+  | 'OUTFIT'
+  | 'OTHER';
+
+export interface CharacterReferenceImageUpdatePayload {
+  reference_type?: CharacterReferenceImageType;
+  label?: string;
+  notes?: string;
+  is_primary?: boolean;
+}
+
+export interface PhysicalAppearanceData {
+  face_shape: string;
+  eye_shape: string;
+  eye_color: string;
+  hair_style: string;
+  hair_color: string;
+  skin_fur_surface_color: string;
+  body_type: string;
+  height_proportions: string;
+  distinctive_features: string[];
+  other_physical_details: string;
+}
+
+export interface AlternateOutfitData {
+  name: string;
+  description: string;
+  shoes: string;
+  accessories: string[];
+  primary_color: string;
+  secondary_color: string;
+  material: string;
+}
+
+export interface OutfitAccessoriesData {
+  main_outfit: string;
+  secondary_outfit: string;
+  shoes: string;
+  accessories: string[];
+  primary_color: string;
+  secondary_color: string;
+  material: string;
+  clothing_constraints: string;
+  lock_core_outfit: boolean;
+  additional_outfits: AlternateOutfitData[];
+}
+
+export interface ArtDirectionData {
+  style_preset: CharacterArtStylePreset;
+  custom_style_notes: string;
+  rendering_notes: string;
+}
+
+export interface PersonalityBehaviorData {
+  personality_traits: string[];
+  strengths: string[];
+  weaknesses: string[];
+  habits: string[];
+  facial_expression_style: string;
+  body_language: string;
+  speaking_style: string;
+  voice_description: string;
+}
+
+export interface ImmutableTraitsData {
+  face_identity: string;
+  eye_color: string;
+  hair_identity: string;
+  body_proportions: string;
+  distinctive_features: string[];
+  core_outfit_locked: boolean;
+  core_outfit: string;
+  signature_accessories: string[];
+  main_color_palette: string[];
+}
+
+export interface FlexibleTraitsData {
+  facial_expression: string;
+  pose: string;
+  action: string;
+  camera_angle: string;
+  lighting: string;
+  scene_environment: string;
+  outfit_variation_allowed: boolean;
+  outfit_variation_note: string;
+  props: string[];
+}
+
+export interface CharacterConsistencyRulesData {
+  consistency_prompt: string;
+  negative_prompt: string;
+  appearance_constraints: string[];
+  outfit_constraints: string[];
+  scene_flexibility_rules: string[];
+}
+
+export interface CharacterBibleData {
+  immutable_traits: ImmutableTraitsData;
+  flexible_traits: FlexibleTraitsData;
+  consistency_rules: CharacterConsistencyRulesData;
+  visual_consistency_disclaimer: string;
+}
+
+export interface CharacterReferenceImageData {
+  id: string;
+  character_id: string;
+  asset_id: string;
+  reference_type: CharacterReferenceImageType;
+  label: string;
+  notes: string;
+  is_primary: boolean;
+  source_kind?: 'USER_UPLOAD' | 'AI_LOCAL_COMFYUI';
+  generated_image_id?: string | null;
+  image_url: string;
+  mime_type: string;
+  size_bytes: number;
+  width: number | null;
+  height: number | null;
+  original_filename: string | null;
+  created_at: string;
+}
+
+export interface CharacterVersionData {
+  id: string;
+  character_id: string;
+  version_no: number;
+  change_summary: string;
+  created_at: string;
+}
+
+export interface SceneCharacterAssignmentData {
+  id: string;
+  scene_id: string;
+  project_id: string;
+  scene_title: string;
+  scene_order: number;
+  project_title: string;
+  character_id: string;
+  character_code: string;
+  character_name: string;
+  character_version_no: number;
+  character_current_version_no: number;
+  action: string;
+  expression: string;
+  pose: string;
+  outfit_override: string;
+  scene_specific_prompt: string;
+  assembled_scene_prompt: string;
+  thumbnail_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CharacterSummaryData {
+  id: string;
+  character_code: string;
+  name: string;
+  nickname: string;
+  short_description: string;
+  role: string;
+  species: CharacterSpecies;
+  art_style_preset: CharacterArtStylePreset;
+  status: CharacterStatus;
+  is_demo: boolean;
+  current_version_no: number;
+  tags: string[];
+  primary_color: string;
+  secondary_color: string;
+  thumbnail_url: string | null;
+  reference_images_count: number;
+  assigned_scenes_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CharacterDetailData {
+  id: string;
+  character_code: string;
+  name: string;
+  nickname: string;
+  short_description: string;
+  role: string;
+  character_type: string;
+  gender_presentation: string;
+  age_appearance: string;
+  species: CharacterSpecies;
+  tags: string[];
+  physical_appearance: PhysicalAppearanceData;
+  outfit_accessories: OutfitAccessoriesData;
+  art_direction: ArtDirectionData;
+  personality_behavior: PersonalityBehaviorData;
+  character_bible: CharacterBibleData;
+  art_style_preset: CharacterArtStylePreset;
+  status: CharacterStatus;
+  is_demo: boolean;
+  current_version_no: number;
+  thumbnail_url: string | null;
+  reference_images: CharacterReferenceImageData[];
+  versions: CharacterVersionData[];
+  scene_assignments: SceneCharacterAssignmentData[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CharacterListData {
+  total: number;
+  items: CharacterSummaryData[];
+}
+
+export interface CharacterCreatePayload {
+  name: string;
+  nickname?: string;
+  short_description?: string;
+  role?: string;
+  character_type?: string;
+  gender_presentation?: string;
+  age_appearance?: string;
+  species?: CharacterSpecies;
+  tags?: string[];
+  physical_appearance?: PhysicalAppearanceData;
+  outfit_accessories?: OutfitAccessoriesData;
+  art_direction?: ArtDirectionData;
+  personality_behavior?: PersonalityBehaviorData;
+  character_bible?: CharacterBibleData | null;
+  status?: CharacterStatus;
+  change_summary?: string;
+}
+
+export interface CharacterUpdatePayload extends Partial<CharacterCreatePayload> {
+  auto_sync_bible?: boolean;
+}
+
+export interface CharacterPromptBuildRequest {
+  pose?: string;
+  expression?: string;
+  action?: string;
+  environment?: string;
+  camera_angle?: string;
+  lighting?: string;
+  outfit_override?: string;
+}
+
+export interface CharacterPromptBuildData {
+  character_id: string;
+  character_code: string;
+  character_name: string;
+  version_no: number;
+  character_identity: string;
+  face_description: string;
+  physical_appearance: string;
+  outfit: string;
+  color_palette: string[];
+  visual_style: string;
+  pose_expression: string;
+  environment: string;
+  consistency_constraints: string[];
+  negative_prompt: string;
+  assembled_prompt: string;
+  image_generated: false;
+  generation_mode: 'LOCAL_TEMPLATE_FREE_ONLY';
+  estimated_cost_usd: 0;
+  notice: string;
+}
+
+export interface CharacterAssistData {
+  character: CharacterDetailData;
+  normalized_summary: string;
+  appearance_prompt: string;
+  negative_prompt: string;
+  generation_mode: 'LOCAL_TEMPLATE_FREE_ONLY';
+  image_generated: false;
+  estimated_cost_usd: 0;
+  free_only_notice: string;
+}
+
+export interface SceneCharacterAssignmentUpsertPayload {
+  character_id: string;
+  character_version_no?: number;
+  action?: string;
+  expression?: string;
+  pose?: string;
+  outfit_override?: string;
+  scene_specific_prompt?: string;
+}
+
+// =========================================================================
+// M12.3: Local AI Character Image Generation (ComfyUI)
+// =========================================================================
+
+export type GeneratedImageType = 'PORTRAIT' | 'HALF_BODY' | 'FULL_BODY';
+export type GeneratedImageOrientation = 'PORTRAIT' | 'SQUARE' | 'LANDSCAPE';
+export type GenerationJobStatus = 'WAITING' | 'QUEUED' | 'GENERATING' | 'COMPLETED' | 'FAILED';
+
+export interface LocalImageEngineStatusData {
+  engine: 'COMFYUI_LOCAL';
+  comfyui_url: string;
+  online: boolean;
+  model_ready: boolean;
+  available_checkpoints: string[];
+  recommended_checkpoint: string;
+  gpu_name: string | null;
+  vram_total_mb: number | null;
+  vram_free_mb: number | null;
+  cloud_disabled: true;
+  free_only_enforced: true;
+  estimated_cost_usd: 0;
+  message: string;
+  setup_instructions: string[];
+}
+
+export interface CharacterGenerateImagePayload {
+  art_style?: CharacterArtStylePreset;
+  image_type: GeneratedImageType;
+  orientation: GeneratedImageOrientation;
+  width: number;
+  height: number;
+  steps: number;
+  cfg_scale: number;
+  sampler_name: string;
+  scheduler: string;
+  seed?: number | null;
+  checkpoint_name?: string | null;
+  prompt_override?: string | null;
+  negative_prompt_override?: string | null;
+  background_style?: string;
+  auto_save_to_gallery?: boolean;
+  auto_set_primary?: boolean;
+  wait_for_completion?: boolean;
+}
+
+export interface CharacterGeneratedImageData {
+  id: string;
+  character_id: string;
+  character_version_no: number;
+  asset_id: string | null;
+  image_url: string | null;
+  file_path: string | null;
+  reference_image_id: string | null;
+  base_image_asset_id: string | null;
+  engine: string;
+  generation_source: 'AI_LOCAL_COMFYUI';
+  checkpoint_name: string;
+  workflow_template: string;
+  status: GenerationJobStatus;
+  comfyui_prompt_id: string | null;
+  image_type: GeneratedImageType;
+  orientation: GeneratedImageOrientation;
+  art_style: string;
+  width: number;
+  height: number;
+  steps: number;
+  cfg_scale: number;
+  sampler_name: string;
+  scheduler: string;
+  seed: number;
+  prompt: string;
+  negative_prompt: string;
+  elapsed_ms: number | null;
+  error_message: string | null;
+  saved_to_gallery: boolean;
+  is_primary_avatar: boolean;
+  estimated_cost_usd: 0;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CharacterGeneratedImageListData {
+  total: number;
+  items: CharacterGeneratedImageData[];
+}
+
+export interface CharacterApproveGeneratedImagePayload {
+  reference_type?: CharacterReferenceImageType;
+  label?: string;
+  notes?: string;
+  set_as_primary?: boolean;
+}
+
 export interface RemotionRuntimeStatus {
   node_available: boolean;
   node_version: string | null;
@@ -1574,14 +2258,7 @@ export interface RemotionMotionComposition {
     title: string;
     duration_sec: number;
     narration_text?: string;
-    renderer?:
-      | 'SVG_2D'
-      | 'THREE_2D_IN_3D'
-      | 'FLAT_VECTOR_MV'
-      | 'LAYERED_2_5D'
-      | 'PREMIUM_3D_CARTOON'
-      | 'EXPLAINER_2D'
-      | 'STYLIZED_3D_STORY';
+    renderer?: RemotionSceneRenderer;
     transition_in?: 'FADE' | 'SLIDE_LEFT' | 'SLIDE_UP' | 'ZOOM_IN' | 'WIPE' | 'CUT';
     backdrop: {
       type: 'TECH_CITY' | 'SUBWAY_TRAIN' | 'DEV_WORKSPACE' | 'DATA_GRID' | 'COSMOS_GRADIENT' | 'FOOTAGE_ONLY';
@@ -1908,12 +2585,22 @@ export interface CaptionWordData {
   highlight: boolean;
 }
 
+export interface CaptionStyleData {
+  position: 'TOP' | 'CENTER' | 'LOWER_THIRD' | 'BOTTOM';
+  font_family: 'BE_VIETNAM_PRO' | 'SYSTEM_SANS';
+  font_size: number;
+  max_chars_per_line: number;
+  max_lines: number;
+  entry_effect: 'NONE' | 'FADE' | 'SLIDE_UP' | 'POP' | 'TYPEWRITER';
+}
+
 export interface CaptionGroupData {
   group_index: number;
   start_sec: number;
   end_sec: number;
   text: string;
   words: CaptionWordData[];
+  line_break_after?: number[];
 }
 
 export interface CaptionTrackData {
@@ -1937,6 +2624,7 @@ export interface CaptionTrackData {
   word_count: number;
   words: CaptionWordData[];
   groups: CaptionGroupData[];
+  style?: CaptionStyleData;
   highlighted_keywords: string[];
   ass_content: string;
   words_json_url: string | null;
@@ -2413,4 +3101,154 @@ export interface VoiceStudioWorkspaceData {
     handoff_mode: string;
   };
   tracks: VoiceTrackItemData[];
+}
+
+// ---------- H2-H7: Vietnamese Horror Film Studio Production ----------
+
+export interface HorrorScreenplayGenerateData {
+  story_id: string;
+  version: HorrorStoryVersionItem;
+  engine: 'LOCAL_TEMPLATE_RULES';
+  ai_generated: false;
+  beats: Array<{
+    beat_index: number;
+    beat_type: string;
+    title: string;
+    duration_sec: number;
+    voiceover_text: string;
+    visual_direction: string;
+    shot_type: string;
+    camera_movement: string;
+    lighting: string;
+    mood: string;
+    location: string;
+    props: string[];
+  }>;
+  voiceover_script: string;
+  disclaimer: string;
+}
+
+export interface HorrorStoryboardBreakdownData {
+  project_id: string;
+  story_id: string;
+  screenplay_version_id: string;
+  storyboard_id: string;
+  scenes_created: number;
+  storyboard_approval_status: string;
+  shots: Array<{
+    scene_id: string;
+    shot_code: string;
+    title: string;
+    duration_sec: number;
+    narration_text: string;
+    camera_angle: string;
+    camera_movement: string;
+    lighting: string;
+    image_prompt: string;
+    renderer_recommendation: string;
+    approval_status: string;
+  }>;
+  note: string;
+}
+
+export interface HorrorEnvironmentItem {
+  id: string;
+  project_id: string | null;
+  env_code: string;
+  name: string;
+  category: string;
+  description: string;
+  visual_bible: Record<string, unknown>;
+  lighting: string;
+  time_of_day: string;
+  palette: string[];
+  camera_presets: string[];
+  reference_asset_id: string | null;
+  reference_image_url: string | null;
+  version_no: number;
+  approval_status: string;
+  checkpoint_name: string;
+  seed: number | null;
+  prompt: string;
+  negative_prompt: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HorrorPropItem {
+  id: string;
+  project_id: string | null;
+  prop_code: string;
+  name: string;
+  category: string;
+  description: string;
+  visual_bible: Record<string, unknown>;
+  lighting: string;
+  palette: string[];
+  reference_asset_id: string | null;
+  reference_image_url: string | null;
+  version_no: number;
+  approval_status: string;
+  checkpoint_name: string;
+  seed: number | null;
+  prompt: string;
+  negative_prompt: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SceneGeneratedImageItem {
+  id: string;
+  project_id: string;
+  scene_id: string;
+  asset_id: string | null;
+  image_url: string | null;
+  file_path: string | null;
+  character_ids: Array<Record<string, unknown>>;
+  environment_id: string | null;
+  prop_ids: string[];
+  art_bible_snapshot: Record<string, unknown>;
+  engine: string;
+  checkpoint_name: string;
+  workflow_template: string;
+  status: string;
+  comfyui_prompt_id: string | null;
+  width: number;
+  height: number;
+  steps: number;
+  cfg_scale: number;
+  sampler_name: string;
+  scheduler: string;
+  seed: number;
+  prompt: string;
+  negative_prompt: string;
+  consistency_limitation_note: string;
+  approval_status: string;
+  is_selected_for_scene: boolean;
+  elapsed_ms: number | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BlenderLocalStatusData {
+  mode: 'BLENDER_LOCAL';
+  blender_mcp_enabled: false;
+  blender_mcp_policy: string;
+  installed: boolean;
+  executable_path: string | null;
+  version: string | null;
+  max_concurrency: number;
+  fallback_renderer: 'REMOTION';
+  available_templates: string[];
+  message: string;
+}
+
+export interface HorrorFilmVisualQAData {
+  skill_id: string;
+  project_id: string;
+  qa_passed: boolean;
+  checks: Array<{ check_id: string; status: 'PASS' | 'WARN' | 'FAIL'; detail: string }>;
+  blocking_issues: string[];
+  warnings: string[];
 }

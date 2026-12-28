@@ -1,32 +1,9 @@
 import React from 'react';
 import { Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { FlatColorPalette, KineticTypoStyle } from './types';
+import { solveKineticFontSize, splitKineticLines } from './flatVectorMath';
 
-/**
- * Dynamic Vietnamese kinetic font-size solver ensuring ZERO horizontal/vertical clipping
- * while allowing bold lyrics to occupy 30–65% of the composition cleanly.
- */
-export function solveKineticFontSize(
-  text: string,
-  boxWidthPx: number,
-  boxHeightPx: number,
-  targetLines = 2,
-  minPx = 36,
-  maxPx = 128,
-): number {
-  const clean = text.trim();
-  if (!clean) return minPx;
-  const words = clean.split(/\s+/);
-  const longestWord = Math.max(...words.map((w) => w.length), 1);
-
-  const byHeight = (boxHeightPx / Math.max(1, targetLines)) * 0.72;
-  const byLongestWord = (boxWidthPx * 0.9) / (longestWord * 0.66);
-  const totalCharsPerLine = Math.max(8, clean.length / Math.max(1, targetLines));
-  const byLineWidth = (boxWidthPx * 0.92) / (totalCharsPerLine * 0.58);
-
-  const chosen = Math.min(maxPx, byHeight, byLongestWord, byLineWidth);
-  return Math.max(minPx, Math.round(chosen));
-}
+export { solveKineticFontSize, splitKineticLines };
 
 export interface KineticBaseProps {
   text: string;

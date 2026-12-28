@@ -12,8 +12,23 @@ import type {
   BackupVerifyData,
   BibleType,
   BillingSource,
+  BlenderLocalStatusData,
   CaptionTrackData,
   CaptionWordData,
+  CharacterApproveGeneratedImagePayload,
+  CharacterAssistData,
+  CharacterCreatePayload,
+  CharacterDetailData,
+  CharacterGenerateImagePayload,
+  CharacterGeneratedImageData,
+  CharacterGeneratedImageListData,
+  CharacterListData,
+  CharacterPromptBuildData,
+  CharacterPromptBuildRequest,
+  CharacterReferenceImageData,
+  CharacterReferenceImageType,
+  CharacterReferenceImageUpdatePayload,
+  CharacterUpdatePayload,
   ContactSheetData,
   ContentMode,
   ContentStyleApplicationItem,
@@ -41,11 +56,23 @@ import type {
   GenerationJob,
   HardwareProfileData,
   HealthResponse,
+  HorrorStoryAnalysisData,
+  HorrorStoryItem,
+  HorrorStoryListData,
+  HorrorEnvironmentItem,
+  HorrorFilmVisualQAData,
+  HorrorPropItem,
+  HorrorScreenplayGenerateData,
+  HorrorStoryboardBreakdownData,
+  SceneGeneratedImageItem,
+  HorrorStoryRightsStatus,
+  HorrorStoryVersionKind,
   HybridSegmentItem,
   KeyframeCandidateData,
   KeyframeCompareData,
   KnowledgeCategoryOption,
   KnowledgeSearchResult,
+  LocalImageEngineStatusData,
   LookDevSpecData,
   LyricLineTimingItem,
   LyricSectionItem,
@@ -70,6 +97,8 @@ import type {
   ResearchSource,
   RetrievePreviewData,
   RewriteSectionResult,
+  SceneCharacterAssignmentData,
+  SceneCharacterAssignmentUpsertPayload,
   ScenePreviewData,
   ScriptData,
   ScriptSection,
@@ -89,8 +118,17 @@ import type {
   UsageSummary,
   VerificationStatus,
   VideoAnalysisReportData,
+  VideoEngineDemoCatalogData,
+  VideoEngineDemoId,
+  VideoEngineDemoRenderData,
   VideoMdData,
   VideoTakeItem,
+  VideoSkillCatalogData,
+  VideoSkillRenderersData,
+  VideoSkillRouteData,
+  VideoSkillRouteRequest,
+  VideoSkillStoryboardRouteData,
+  VideoSkillStoryboardRouteRequest,
   VideoWorkspaceData,
   VisualCandidateItem,
   VisualCandidateStatus,
@@ -1142,6 +1180,89 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  listHorrorStories: (projectId: string) =>
+    request<HorrorStoryListData>(`/api/v1/films/${projectId}/stories`),
+  getHorrorStory: (projectId: string, storyId: string) =>
+    request<HorrorStoryItem>(`/api/v1/films/${projectId}/stories/${storyId}`),
+  createHorrorStory: (
+    projectId: string,
+    payload: {
+      title: string;
+      source_text: string;
+      author?: string;
+      source_name?: string;
+      source_url?: string | null;
+      rights_status: HorrorStoryRightsStatus;
+      permission_notes?: string;
+      genre?: string;
+      expected_duration_sec?: number;
+    },
+  ) => request<HorrorStoryItem>(`/api/v1/films/${projectId}/stories`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  uploadHorrorStory: async (params: {
+    projectId: string;
+    file: File;
+    title?: string;
+    author?: string;
+    source_name?: string;
+    source_url?: string;
+    rights_status: HorrorStoryRightsStatus;
+    permission_notes?: string;
+    genre?: string;
+    expected_duration_sec?: number;
+  }) => {
+    const form = new FormData();
+    form.append('file', params.file);
+    for (const key of ['title', 'author', 'source_name', 'source_url', 'rights_status', 'permission_notes', 'genre', 'expected_duration_sec'] as const) {
+      const value = params[key];
+      if (value !== undefined && value !== null && value !== '') form.append(key, String(value));
+    }
+    return request<HorrorStoryItem>(`/api/v1/films/${params.projectId}/stories/upload`, {
+      method: 'POST',
+      body: form,
+      headers: {},
+    });
+  },
+  createHorrorStoryVersion: (
+    projectId: string,
+    storyId: string,
+    payload: {
+      version_kind: Exclude<HorrorStoryVersionKind, 'ANALYSIS'>;
+      content_text: string;
+      title?: string;
+      based_on_version_id?: string | null;
+      change_summary?: string;
+      structured_json?: Record<string, unknown>;
+    },
+  ) => request<HorrorStoryItem>(`/api/v1/films/${projectId}/stories/${storyId}/versions`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  analyzeHorrorStoryLocally: (projectId: string, storyId: string) =>
+    request<HorrorStoryAnalysisData>(`/api/v1/films/${projectId}/stories/${storyId}/analyze`, {
+      method: 'POST',
+    }),
+  updateHorrorStoryMetadata: (
+    projectId: string,
+    storyId: string,
+    payload: { rights_status?: HorrorStoryRightsStatus; permission_notes?: string; author?: string; source_name?: string; source_url?: string | null },
+  ) => request<HorrorStoryItem>(`/api/v1/films/${projectId}/stories/${storyId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  }),
+  confirmHorrorStoryPublicationRights: (projectId: string, storyId: string, confirmationNote = '') =>
+    request<HorrorStoryItem>(`/api/v1/films/${projectId}/stories/${storyId}/publication-clearance`, {
+      method: 'POST',
+      body: JSON.stringify({ confirmed: true, confirmation_note: confirmationNote }),
+    }),
+  approveHorrorStoryVersion: (projectId: string, storyId: string, versionId: string, approvalNote = '') =>
+    request<HorrorStoryItem>(`/api/v1/films/${projectId}/stories/${storyId}/versions/${versionId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ approval_note: approvalNote }),
+    }),
+
   runFilmContinuityCheck: (projectId: string) =>
     request<FilmWorkspaceData>(`/api/v1/films/${projectId}/continuity-check`, { method: 'POST' }),
 
@@ -1168,6 +1289,185 @@ export const api = {
   getDiagnostics: () => request<DiagnosticsData>('/api/v1/system/diagnostics'),
 
   // M10: Remotion Video Production Engine
+  getVideoSkills: (params?: { category?: string; scene_type?: string; tag?: string; q?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.category) search.set('category', params.category);
+    if (params?.scene_type) search.set('scene_type', params.scene_type);
+    if (params?.tag) search.set('tag', params.tag);
+    if (params?.q) search.set('q', params.q);
+    const qs = search.toString();
+    return request<VideoSkillCatalogData>(`/api/v1/video-skills${qs ? `?${qs}` : ''}`);
+  },
+  getVideoRenderers: () => request<VideoSkillRenderersData>('/api/v1/video-skills/renderers'),
+  routeVideoSkill: (payload: VideoSkillRouteRequest) =>
+    request<VideoSkillRouteData>('/api/v1/video-skills/route', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  routeVideoStoryboard: (payload: VideoSkillStoryboardRouteRequest) =>
+    request<VideoSkillStoryboardRouteData>('/api/v1/video-skills/route-storyboard', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getVideoDemos: () => request<VideoEngineDemoCatalogData>('/api/v1/video-skills/demos'),
+  renderVideoDemo: (demoId: VideoEngineDemoId) =>
+    request<VideoEngineDemoRenderData>(`/api/v1/video-skills/demos/${demoId}/render`, {
+      method: 'POST',
+    }),
+
+  // M12.2: Character Studio
+  listCharacters: (params?: { q?: string; art_style?: string; status?: string; species?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.q) search.set('q', params.q);
+    if (params?.art_style) search.set('art_style', params.art_style);
+    if (params?.status) search.set('status', params.status);
+    if (params?.species) search.set('species', params.species);
+    const qs = search.toString();
+    return request<CharacterListData>(`/api/v1/characters${qs ? `?${qs}` : ''}`);
+  },
+  createCharacter: (payload: CharacterCreatePayload) =>
+    request<CharacterDetailData>('/api/v1/characters', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  seedDemoCharacter: () =>
+    request<CharacterDetailData>('/api/v1/characters/seed-demo', {
+      method: 'POST',
+    }),
+  getCharacter: (characterId: string) =>
+    request<CharacterDetailData>(`/api/v1/characters/${characterId}`),
+  updateCharacter: (characterId: string, payload: CharacterUpdatePayload) =>
+    request<CharacterDetailData>(`/api/v1/characters/${characterId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  duplicateCharacter: (characterId: string) =>
+    request<CharacterDetailData>(`/api/v1/characters/${characterId}/duplicate`, {
+      method: 'POST',
+    }),
+  archiveCharacter: (characterId: string) =>
+    request<CharacterDetailData>(`/api/v1/characters/${characterId}/archive`, {
+      method: 'POST',
+    }),
+  deleteCharacter: (characterId: string) =>
+    request<{ deleted: boolean; character_id: string }>(`/api/v1/characters/${characterId}`, {
+      method: 'DELETE',
+    }),
+  assistCharacter: (
+    characterId: string,
+    payload: { preserve_manual_rules?: boolean; language?: 'vi' | 'en'; use_external_ai?: boolean } = {},
+  ) =>
+    request<CharacterAssistData>(`/api/v1/characters/${characterId}/assist`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  buildCharacterPrompt: (characterId: string, payload: CharacterPromptBuildRequest = {}) =>
+    request<CharacterPromptBuildData>(`/api/v1/characters/${characterId}/prompt`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  uploadCharacterReference: async (
+    characterId: string,
+    file: File,
+    opts: {
+      reference_type: CharacterReferenceImageType;
+      label?: string;
+      notes?: string;
+      set_as_primary?: boolean;
+    },
+  ): Promise<CharacterReferenceImageData> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('reference_type', opts.reference_type);
+    form.append('label', opts.label ?? '');
+    form.append('notes', opts.notes ?? '');
+    form.append('set_as_primary', String(Boolean(opts.set_as_primary)));
+    const res = await fetch(`/api/v1/characters/${characterId}/references`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) {
+      let message = `Tải ảnh tham chiếu thất bại (${res.status})`;
+      let detail: string | undefined;
+      try {
+        const body = await res.json();
+        if (typeof body?.detail === 'string') message = body.detail;
+        else if (body?.detail?.message) message = body.detail.message;
+        else detail = JSON.stringify(body);
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new ApiClientError(res.status, { message, detail });
+    }
+    return (await res.json()) as CharacterReferenceImageData;
+  },
+  setPrimaryCharacterReference: (characterId: string, refImageId: string) =>
+    request<CharacterDetailData>(
+      `/api/v1/characters/${characterId}/references/${refImageId}/primary`,
+      { method: 'POST' },
+    ),
+  updateCharacterReference: (
+    characterId: string,
+    refImageId: string,
+    payload: CharacterReferenceImageUpdatePayload,
+  ) =>
+    request<CharacterDetailData>(
+      `/api/v1/characters/${characterId}/references/${refImageId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+  deleteCharacterReference: (characterId: string, refImageId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/v1/characters/${characterId}/references/${refImageId}`,
+      { method: 'DELETE' },
+    ),
+  listSceneCharacters: (sceneId: string) =>
+    request<SceneCharacterAssignmentData[]>(`/api/v1/storyboard/scenes/${sceneId}/characters`),
+  upsertSceneCharacter: (sceneId: string, payload: SceneCharacterAssignmentUpsertPayload) =>
+    request<SceneCharacterAssignmentData>(`/api/v1/storyboard/scenes/${sceneId}/characters`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteSceneCharacter: (sceneId: string, assignmentId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/v1/storyboard/scenes/${sceneId}/characters/${assignmentId}`,
+      { method: 'DELETE' },
+    ),
+
+  // M12.3: Local AI Character Image Generation (ComfyUI)
+  getLocalImageEngineStatus: () =>
+    request<LocalImageEngineStatusData>('/api/v1/characters/local-engine/status'),
+  listCharacterGeneratedImages: (characterId: string) =>
+    request<CharacterGeneratedImageListData>(`/api/v1/characters/${characterId}/generated-images`),
+  generateCharacterImage: (characterId: string, payload: CharacterGenerateImagePayload) =>
+    request<CharacterGeneratedImageData>(`/api/v1/characters/${characterId}/generate-image`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getCharacterGeneratedImage: (characterId: string, genId: string) =>
+    request<CharacterGeneratedImageData>(
+      `/api/v1/characters/${characterId}/generated-images/${genId}`,
+    ),
+  approveCharacterGeneratedImage: (
+    characterId: string,
+    genId: string,
+    payload: CharacterApproveGeneratedImagePayload,
+  ) =>
+    request<CharacterDetailData>(
+      `/api/v1/characters/${characterId}/generated-images/${genId}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+  deleteCharacterGeneratedImage: (characterId: string, genId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/v1/characters/${characterId}/generated-images/${genId}`,
+      { method: 'DELETE' },
+    ),
+
   getRemotionWorkspace: (projectId: string) =>
     request<RemotionWorkspaceData>(`/api/v1/projects/${projectId}/remotion`),
 
@@ -1231,6 +1531,7 @@ export const api = {
       aspect_ratio?: '9:16' | '16:9';
       fps?: 30 | 60;
       production_mode?: ProductionModeType;
+      preview_mode?: boolean;
     },
   ) =>
     request<RenderOutputItem>(`/api/v1/projects/${projectId}/remotion/render`, {
@@ -1443,8 +1744,25 @@ export const api = {
       title?: string;
       preset?: 'TIKTOK_BOLD_POP' | 'CINEMATIC_CLEAN' | 'NEON_KARAOKE';
       grouping_mode?: 'SEMANTIC_PHRASE' | 'GROUP_1_3_WORDS' | 'SENTENCE';
+      timing_source?: 'PROVIDER_SYNCED' | 'AUDIO_ANALYSIS_DRAFT' | 'USER_EDITED';
       highlighted_keywords?: string[];
       words?: CaptionWordData[];
+      groups?: Array<{
+        group_index: number;
+        start_sec: number;
+        end_sec: number;
+        text: string;
+        words: CaptionWordData[];
+        line_break_after?: number[];
+      }>;
+      style?: {
+        position?: 'TOP' | 'CENTER' | 'LOWER_THIRD' | 'BOTTOM';
+        font_family?: 'BE_VIETNAM_PRO' | 'SYSTEM_SANS';
+        font_size?: number;
+        max_chars_per_line?: number;
+        max_lines?: number;
+        entry_effect?: 'NONE' | 'FADE' | 'SLIDE_UP' | 'POP' | 'TYPEWRITER';
+      };
       approve_transcript?: boolean;
       approve_proofread?: boolean;
     },
@@ -1781,4 +2099,130 @@ export const api = {
     request<{ local_wav_path: string; instructions_vi: string; audacity_official_url: string }>(
       `/api/v1/voice-studio/tracks/${trackId}/audacity-handoff`,
     ),
+
+  // H2-H7: Vietnamese Horror Production Pipeline
+  generateLocalHorrorScreenplay: (
+    projectId: string,
+    storyId: string,
+    payload?: { target_duration_sec?: number; target_scenes?: number; update_story_bible?: boolean },
+  ) =>
+    request<HorrorScreenplayGenerateData>(
+      `/api/v1/films/${projectId}/stories/${storyId}/generate-screenplay`,
+      { method: 'POST', body: JSON.stringify(payload ?? {}) },
+    ),
+
+  breakdownHorrorStoryboard: (
+    projectId: string,
+    storyId: string,
+    payload?: { screenplay_version_id?: string | null; target_shots?: number; replace_existing_drafts?: boolean },
+  ) =>
+    request<HorrorStoryboardBreakdownData>(
+      `/api/v1/films/${projectId}/stories/${storyId}/breakdown-storyboard`,
+      { method: 'POST', body: JSON.stringify(payload ?? {}) },
+    ),
+
+  listHorrorEnvironments: (projectId?: string) =>
+    request<HorrorEnvironmentItem[]>(
+      `/api/v1/horror/environments${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
+    ),
+
+  createHorrorEnvironment: (payload: {
+    project_id?: string | null;
+    name: string;
+    category: string;
+    description?: string;
+    lighting?: string;
+    time_of_day?: string;
+  }) =>
+    request<HorrorEnvironmentItem>('/api/v1/horror/environments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  generateHorrorEnvironmentImage: (
+    envId: string,
+    payload?: { width?: number; height?: number; steps?: number; seed?: number | null; prompt_override?: string | null },
+  ) =>
+    request<HorrorEnvironmentItem>(`/api/v1/horror/environments/${envId}/generate-image`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  approveHorrorEnvironment: (envId: string) =>
+    request<HorrorEnvironmentItem>(`/api/v1/horror/environments/${envId}/approve`, {
+      method: 'POST',
+    }),
+
+  listHorrorProps: (projectId?: string) =>
+    request<HorrorPropItem[]>(
+      `/api/v1/horror/props${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
+    ),
+
+  createHorrorProp: (payload: {
+    project_id?: string | null;
+    name: string;
+    category: string;
+    description?: string;
+    lighting?: string;
+  }) =>
+    request<HorrorPropItem>('/api/v1/horror/props', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  generateHorrorPropImage: (
+    propId: string,
+    payload?: { width?: number; height?: number; steps?: number; seed?: number | null },
+  ) =>
+    request<HorrorPropItem>(`/api/v1/horror/props/${propId}/generate-image`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  listSceneGeneratedImages: (projectId: string, sceneId?: string) =>
+    request<SceneGeneratedImageItem[]>(
+      `/api/v1/films/${projectId}/scene-images${sceneId ? `?scene_id=${encodeURIComponent(sceneId)}` : ''}`,
+    ),
+
+  generateSceneImageLocal: (
+    projectId: string,
+    sceneId: string,
+    payload?: {
+      character_ids?: string[];
+      environment_id?: string | null;
+      prop_ids?: string[];
+      width?: number;
+      height?: number;
+      steps?: number;
+      seed?: number | null;
+      prompt_override?: string | null;
+      wait_for_completion?: boolean;
+      auto_approve?: boolean;
+    },
+  ) =>
+    request<SceneGeneratedImageItem>(`/api/v1/films/${projectId}/scenes/${sceneId}/generate-image`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  approveSceneGeneratedImage: (projectId: string, genId: string) =>
+    request<SceneGeneratedImageItem>(`/api/v1/films/${projectId}/scene-images/${genId}/approve`, {
+      method: 'POST',
+    }),
+
+  prepareHorrorRemotion: (
+    projectId: string,
+    payload?: { aspect_ratio?: '9:16' | '16:9'; fps?: 30 | 60; preview_mode?: boolean; auto_approve_composition?: boolean },
+  ) =>
+    request<RemotionCompositionRecord>(`/api/v1/films/${projectId}/horror-production/prepare-remotion`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  getBlenderLocalStatus: () => request<BlenderLocalStatusData>('/api/v1/blender-local/status'),
+
+  runHorrorVisualQA: (projectId: string) =>
+    request<HorrorFilmVisualQAData>(`/api/v1/horror-skills/projects/${projectId}/visual-qa`, {
+      method: 'POST',
+    }),
 };

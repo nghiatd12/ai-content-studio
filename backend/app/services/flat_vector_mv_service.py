@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,10 +13,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.storage import ensure_project_storage, ensure_storage_root
+from app.core.storage import build_ffmpeg_subprocess_env, ensure_project_storage, ensure_storage_root
 from app.models import (
     Asset,
     AudioTrack,
+    CaptionTrack,
     GenerationJob,
     JobEvent,
     JobStatus,
@@ -46,7 +48,7 @@ from app.schemas.remotion import (
     MotionTypographySpec,
     RemotionCompositionRecordResponse,
 )
-from app.services import caption_engine_service, media_service, remotion_service
+from app.services import caption_engine_service, media_service, remotion_service, scene_review_service
 from app.services.render_service import _serialize_render
 
 
@@ -814,6 +816,32 @@ def save_flat_vector_style_preset(
     }
 
 
+# Hardware-safe heavy render guard (RTX 3050 Laptop 4GB VRAM / 16GB RAM):
+# Maximum 1 heavy render process at a time; REMOTION_CONCURRENCY capped at 1 until proven stable at 2.
+_HEAVY_RENDER_LOCK = threading.Lock()
+DEFAULT_FLAT_VECTOR_CONCURRENCY = 1
+MAX_SAFE_FLAT_VECTOR_CONCURRENCY = 1
+
+
+def resolve_flat_vector_concurrency(requested: int | str | None = None) -> int:
+    """
+    Resolve REMOTION_CONCURRENCY safely for RTX 3050 Laptop (4GB VRAM / 16GB RAM).
+    - Default is 1.
+    - Invalid, non-numeric, <= 0, or oversized values safely fall back/clamp to 1.
+    - Capped at MAX_SAFE_FLAT_VECTOR_CONCURRENCY (1) until stability at 2 is empirically proven.
+    """
+    raw = requested if requested is not None else os.environ.get("REMOTION_CONCURRENCY")
+    if raw is None:
+        return DEFAULT_FLAT_VECTOR_CONCURRENCY
+    try:
+        parsed = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return DEFAULT_FLAT_VECTOR_CONCURRENCY
+    if parsed < 1:
+        return DEFAULT_FLAT_VECTOR_CONCURRENCY
+    return min(parsed, MAX_SAFE_FLAT_VECTOR_CONCURRENCY)
+
+
 def _render_single_flat_vector_variant(
     db: Session,
     project: Project,
@@ -821,11 +849,21 @@ def _render_single_flat_vector_variant(
     aspect_ratio: str,
     title: str,
     preset_key: str,
-    concurrency: int = 2,
+    concurrency: int | None = None,
 ) -> tuple[dict[str, Any], Path, RenderOutput]:
     runtime = remotion_service.get_remotion_runtime_status()
     if not runtime.ready_to_render:
         raise RuntimeError("Môi trường Remotion chưa sẵn sàng trên máy.")
+
+    effective_concurrency = resolve_flat_vector_concurrency(concurrency)
+    env, ff_info = build_ffmpeg_subprocess_env(os.environ)
+    env["REMOTION_CONCURRENCY"] = str(effective_concurrency)
+
+    if not _HEAVY_RENDER_LOCK.acquire(blocking=False):
+        raise RuntimeError(
+            "Đang có một tiến trình render nặng khác đang chạy. "
+            "Hệ thống giới hạn tuần tự tối đa 1 render nặng tại một thời điểm để bảo vệ RAM/VRAM."
+        )
 
     project_dir = ensure_project_storage(project.id)
     render_dir = project_dir / "renders"
@@ -836,183 +874,317 @@ def _render_single_flat_vector_variant(
     safe_tag = preset_key.lower().replace(":", "x")
     out_filename = f"flat_vector_mv_{safe_tag}_{uuid.uuid4().hex[:8]}.mp4"
     out_path = render_dir / out_filename
-
-    props_path = tmp_dir / "props.json"
-    media_map_path = tmp_dir / "media_map.json"
-    media_map = remotion_service._build_local_media_map(db, comp)
-    props_path.write_text(json.dumps(comp.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
-    media_map_path.write_text(json.dumps(media_map, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    job = GenerationJob(
-        project_id=project.id,
-        job_type="REMOTION_RENDER",
-        provider="remotion_local",
-        model=f"remotion-flat-vector-{runtime.remotion_version or '4.x'}",
-        status=JobStatus.RUNNING.value,
-        input_json={
-            "preset": preset_key,
-            "production_mode": "FLAT_VECTOR_MUSIC_VIDEO",
-            "aspect_ratio": aspect_ratio,
-            "width": comp.width,
-            "height": comp.height,
-            "fps": comp.fps,
-            "scenes_count": len(comp.scenes),
-            "cost_tier": "FREE_LOCAL",
-        },
-    )
-    db.add(job)
-    db.flush()
-    db.add(
-        JobEvent(
-            job_id=job.id,
-            event_type="INFO",
-            message=f"Bắt đầu render Flat Vector MV {comp.width}×{comp.height} @ {comp.fps}fps ({aspect_ratio})...",
-        )
-    )
-    db.commit()
-
-    node_bin = remotion_service._detect_node_executable() or "node"
-    env = os.environ.copy()
-    extra_paths = [
-        str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs"),
-        str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "ffmpeg" / "bin"),
-    ]
-    env["PATH"] = os.pathsep.join(extra_paths + [env.get("PATH", "")])
-    env["REMOTION_CONCURRENCY"] = str(concurrency)
+    succeeded = False
 
     try:
-        cmd = [
-            node_bin,
-            str(remotion_service.REMOTION_RENDER_SCRIPT),
-            "--props",
-            str(props_path),
-            "--output",
-            str(out_path),
-            "--media-map",
-            str(media_map_path),
-        ]
-        proc = subprocess.run(
-            cmd,
-            cwd=str(remotion_service.REMOTION_DIR),
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=900,
-            check=False,
-        )
-        combined_log = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
-        if proc.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
-            raise RuntimeError(f"Render Flat Vector MV thất bại (exit {proc.returncode}): {combined_log[-1400:]}")
+        props_path = tmp_dir / "props.json"
+        media_map_path = tmp_dir / "media_map.json"
+        media_map = remotion_service._build_local_media_map(db, comp)
+        props_path.write_text(json.dumps(comp.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+        media_map_path.write_text(json.dumps(media_map, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        probe = media_service.probe_video(out_path)
-        sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
-        size_bytes = out_path.stat().st_size
-        storage_root = ensure_storage_root()
-        rel_path = out_path.relative_to(storage_root).as_posix()
-
-        thumb_asset_id: str | None = None
-        try:
-            thumb_path = render_dir / f"thumb_{out_filename}.jpg"
-            media_service.generate_thumbnail(out_path, thumb_path, probe.duration_ms)
-            if thumb_path.exists() and thumb_path.stat().st_size > 0:
-                t_asset = Asset(
-                    media_type="IMAGE",
-                    relative_path=thumb_path.relative_to(storage_root).as_posix(),
-                    original_filename=thumb_path.name,
-                    mime_type="image/jpeg",
-                    size_bytes=thumb_path.stat().st_size,
-                    sha256=hashlib.sha256(thumb_path.read_bytes()).hexdigest(),
-                    width=probe.width,
-                    height=probe.height,
-                    metadata_json={"project_id": project.id, "kind": "flat_vector_mv_thumbnail"},
-                )
-                db.add(t_asset)
-                db.flush()
-                thumb_asset_id = t_asset.id
-        except Exception:
-            thumb_asset_id = None
-
-        asset = Asset(
-            media_type="VIDEO",
-            relative_path=rel_path,
-            original_filename=out_filename,
-            mime_type="video/mp4",
-            size_bytes=size_bytes,
-            sha256=sha,
-            width=probe.width or comp.width,
-            height=probe.height or comp.height,
-            duration_ms=probe.duration_ms,
-            metadata_json={
-                "project_id": project.id,
-                "render_engine": "REMOTION",
-                "production_mode": "FLAT_VECTOR_MUSIC_VIDEO",
-                "aspect_ratio": aspect_ratio,
-                "fps": comp.fps,
-            },
-        )
-        db.add(asset)
-        db.flush()
-
-        render_row = RenderOutput(
+        job = GenerationJob(
             project_id=project.id,
-            job_id=job.id,
-            title=title,
-            preset=preset_key,
-            aspect_ratio=aspect_ratio,
-            target_width=probe.width or comp.width,
-            target_height=probe.height or comp.height,
-            fps=float(probe.fps or comp.fps),
-            source_max_resolution=f"{comp.width}×{comp.height} (Flat Vector SVG/Remotion)",
-            upscaled=False,
-            burn_subtitles=False,
-            audio_ducking=bool(comp.audio.duck_music_during_voice),
-            transition_type="FLAT_GRAPHIC",
-            asset_id=asset.id,
-            thumbnail_asset_id=thumb_asset_id,
-            duration_ms=probe.duration_ms,
-            size_bytes=size_bytes,
-            video_codec=probe.video_codec or "h264",
-            audio_codec=probe.audio_codec,
-            has_audio=probe.has_audio,
-            render_engine="REMOTION",
-            production_mode="FLAT_VECTOR_MUSIC_VIDEO",
-            caption_variant="STANDARD",
-            ffmpeg_log=combined_log[-8000:],
-            status="SUCCEEDED",
-            timeline_snapshot_json={
-                "render_engine": "REMOTION",
+            job_type="REMOTION_RENDER",
+            provider="remotion_local",
+            model=f"remotion-flat-vector-{runtime.remotion_version or '4.x'}",
+            status=JobStatus.RUNNING.value,
+            input_json={
+                "preset": preset_key,
                 "production_mode": "FLAT_VECTOR_MUSIC_VIDEO",
                 "aspect_ratio": aspect_ratio,
+                "width": comp.width,
+                "height": comp.height,
+                "fps": comp.fps,
                 "scenes_count": len(comp.scenes),
-                "has_song": bool(comp.audio.song_url),
-                "has_music": bool(comp.audio.music_url),
-                "bpm": comp.music_sync.bpm,
-                "timing_source": comp.music_sync.timing_source,
+                "concurrency": effective_concurrency,
+                "ffmpeg_source": ff_info.get("source"),
+                "cost_tier": "FREE_LOCAL",
             },
         )
-        db.add(render_row)
-
-        job.status = JobStatus.SUCCEEDED.value
-        job.progress = 100
-        job.completed_at = _utcnow()
-        job.output_json = {"render_id": render_row.id, "asset_id": asset.id, "size_bytes": size_bytes}
-        project.status = ProjectStatus.COMPLETED.value
+        db.add(job)
+        db.flush()
+        db.add(
+            JobEvent(
+                job_id=job.id,
+                event_type="INFO",
+                message=(
+                    f"Bắt đầu render Flat Vector MV {comp.width}×{comp.height} @ {comp.fps}fps "
+                    f"({aspect_ratio}, concurrency={effective_concurrency})..."
+                ),
+            )
+        )
         db.commit()
-        db.refresh(render_row)
 
-        serialized = _serialize_render(render_row, project).model_dump()
-        serialized["local_file_path"] = str(out_path.resolve())
-        return serialized, out_path, render_row
-    except Exception as exc:
-        job.status = JobStatus.FAILED.value
-        job.error_message = str(exc)[:1000]
-        job.completed_at = _utcnow()
-        db.commit()
-        raise
+        node_bin = remotion_service._detect_node_executable() or "node"
+
+        try:
+            cmd = [
+                node_bin,
+                str(remotion_service.REMOTION_RENDER_SCRIPT),
+                "--props",
+                str(props_path),
+                "--output",
+                str(out_path),
+                "--media-map",
+                str(media_map_path),
+            ]
+            proc = subprocess.run(
+                cmd,
+                cwd=str(remotion_service.REMOTION_DIR),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=900,
+                check=False,
+            )
+            combined_log = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+            if proc.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
+                raise RuntimeError(f"Render Flat Vector MV thất bại (exit {proc.returncode}): {combined_log[-1400:]}")
+
+            probe = media_service.probe_video(out_path)
+            sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+            size_bytes = out_path.stat().st_size
+            storage_root = ensure_storage_root()
+            rel_path = out_path.relative_to(storage_root).as_posix()
+
+            thumb_asset_id: str | None = None
+            try:
+                thumb_path = render_dir / f"thumb_{out_filename}.jpg"
+                media_service.generate_thumbnail(out_path, thumb_path, probe.duration_ms)
+                if thumb_path.exists() and thumb_path.stat().st_size > 0:
+                    t_asset = Asset(
+                        media_type="IMAGE",
+                        relative_path=thumb_path.relative_to(storage_root).as_posix(),
+                        original_filename=thumb_path.name,
+                        mime_type="image/jpeg",
+                        size_bytes=thumb_path.stat().st_size,
+                        sha256=hashlib.sha256(thumb_path.read_bytes()).hexdigest(),
+                        width=probe.width,
+                        height=probe.height,
+                        metadata_json={"project_id": project.id, "kind": "flat_vector_mv_thumbnail"},
+                    )
+                    db.add(t_asset)
+                    db.flush()
+                    thumb_asset_id = t_asset.id
+            except Exception:
+                thumb_asset_id = None
+
+            asset = Asset(
+                media_type="VIDEO",
+                relative_path=rel_path,
+                original_filename=out_filename,
+                mime_type="video/mp4",
+                size_bytes=size_bytes,
+                sha256=sha,
+                width=probe.width or comp.width,
+                height=probe.height or comp.height,
+                duration_ms=probe.duration_ms,
+                metadata_json={
+                    "project_id": project.id,
+                    "render_engine": "REMOTION",
+                    "production_mode": "FLAT_VECTOR_MUSIC_VIDEO",
+                    "aspect_ratio": aspect_ratio,
+                    "fps": comp.fps,
+                },
+            )
+            db.add(asset)
+            db.flush()
+
+            render_row = RenderOutput(
+                project_id=project.id,
+                job_id=job.id,
+                title=title,
+                preset=preset_key,
+                aspect_ratio=aspect_ratio,
+                target_width=probe.width or comp.width,
+                target_height=probe.height or comp.height,
+                fps=float(probe.fps or comp.fps),
+                source_max_resolution=f"{comp.width}×{comp.height} (Flat Vector SVG/Remotion)",
+                upscaled=False,
+                burn_subtitles=False,
+                audio_ducking=bool(comp.audio.duck_music_during_voice),
+                transition_type="FLAT_GRAPHIC",
+                asset_id=asset.id,
+                thumbnail_asset_id=thumb_asset_id,
+                duration_ms=probe.duration_ms,
+                size_bytes=size_bytes,
+                video_codec=probe.video_codec or "h264",
+                audio_codec=probe.audio_codec,
+                has_audio=probe.has_audio,
+                render_engine="REMOTION",
+                production_mode="FLAT_VECTOR_MUSIC_VIDEO",
+                caption_variant="STANDARD",
+                ffmpeg_log=combined_log[-8000:],
+                status="SUCCEEDED",
+                timeline_snapshot_json={
+                    "render_engine": "REMOTION",
+                    "production_mode": "FLAT_VECTOR_MUSIC_VIDEO",
+                    "aspect_ratio": aspect_ratio,
+                    "scenes_count": len(comp.scenes),
+                    "has_song": bool(comp.audio.song_url),
+                    "has_music": bool(comp.audio.music_url),
+                    "bpm": comp.music_sync.bpm,
+                    "timing_source": comp.music_sync.timing_source,
+                    "concurrency": effective_concurrency,
+                },
+            )
+            db.add(render_row)
+
+            job.status = JobStatus.SUCCEEDED.value
+            job.progress = 100
+            job.completed_at = _utcnow()
+            job.output_json = {"render_id": render_row.id, "asset_id": asset.id, "size_bytes": size_bytes}
+            project.status = ProjectStatus.COMPLETED.value
+            db.commit()
+            db.refresh(render_row)
+
+            succeeded = True
+            serialized = _serialize_render(render_row, project).model_dump()
+            serialized["local_file_path"] = str(out_path.resolve())
+            return serialized, out_path, render_row
+        except Exception as exc:
+            job.status = JobStatus.FAILED.value
+            job.error_message = str(exc)[:1000]
+            job.completed_at = _utcnow()
+            db.commit()
+            raise
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+        if not succeeded and out_path.exists():
+            try:
+                out_path.unlink()
+            except OSError:
+                pass
+        _HEAVY_RENDER_LOCK.release()
+
+
+def validate_flat_vector_final_render_gate(
+    db: Session,
+    project_id: str,
+    rec: MotionComposition | None,
+    *,
+    requested_outputs: list[str],
+    fps: int = 30,
+) -> tuple[MotionCompositionPayload, dict[str, MotionCompositionPayload]]:
+    """
+    Non-bypassable Final Render Gate & dual-aspect preflight for FLAT_VECTOR_MUSIC_VIDEO.
+    Validates composition existence, Scene Review Gate (APPROVED + matching SHA-256 fingerprint),
+    CaptionTrack approval (when captions are enabled), and BOTH target aspect ratios BEFORE any render starts.
+    """
+    composition_errors: list[str] = []
+    caption_errors: list[str] = []
+
+    if rec is None or rec.production_mode != "FLAT_VECTOR_MUSIC_VIDEO":
+        composition_errors.append(
+            "Chưa có MotionComposition ở chế độ FLAT_VECTOR_MUSIC_VIDEO. "
+            "Không tự động tạo mới composition cho bản render cuối; hãy tạo và duyệt từng cảnh trước."
+        )
+        raise scene_review_service.FinalRenderGateError(
+            {
+                "code": "FINAL_RENDER_GATE_BLOCKED",
+                "message": composition_errors[0],
+                "requested_outputs": requested_outputs,
+                "composition_errors": composition_errors,
+                "unapproved_scenes": [],
+                "missing_fingerprint_scenes": [],
+                "mismatched_fingerprint_scenes": [],
+                "caption_errors": caption_errors,
+            }
+        )
+
+    base_comp = MotionCompositionPayload.model_validate(rec.composition_json)
+
+    # 1. Scene Review Gate (non-bypassable: non-empty, all APPROVED, fingerprint exists & matches)
+    gate_report = scene_review_service.evaluate_scene_review_gate_detailed(base_comp)
+    composition_errors.extend(gate_report["composition_errors"])
+
+    # 2. Verify every scene is valid FLAT_VECTOR_MV
+    for idx, sc in enumerate(base_comp.scenes, start=1):
+        code = sc.scene_code or f"MV-{idx:02d}"
+        if sc.renderer != "FLAT_VECTOR_MV" or not isinstance(sc.flat_vector_scene, dict):
+            composition_errors.append(
+                f"Cảnh {code} không hợp lệ cho FLAT_VECTOR_MUSIC_VIDEO (renderer={sc.renderer})."
+            )
+
+    # 3. CaptionTrack Gate (Method A: mandatory APPROVED if final render uses captions / CaptionTrack)
+    uses_captions = bool(
+        (isinstance(base_comp.caption_overlay, dict) and base_comp.caption_overlay.get("enabled"))
+        or base_comp.subtitles.enabled
+    )
+    if uses_captions:
+        caption_track = (
+            db.query(CaptionTrack)
+            .filter(CaptionTrack.project_id == project_id)
+            .order_by(CaptionTrack.updated_at.desc())
+            .first()
+        )
+        if not caption_track:
+            caption_errors.append(
+                "Final render bật phụ đề nhưng chưa có CaptionTrack đã duyệt (proofread_status=APPROVED)."
+            )
+        elif caption_track.proofread_status != "APPROVED":
+            caption_errors.append(
+                f"CaptionTrack ({caption_track.id}) đang ở trạng thái {caption_track.proofread_status}, "
+                "bắt buộc proofread_status=APPROVED trước khi render bản cuối."
+            )
+
+    # 4. Preflight ALL requested final outputs BEFORE starting the first render
+    adapted_outputs: dict[str, MotionCompositionPayload] = {}
+    if not composition_errors:
+        for out_key in requested_outputs:
+            if out_key == "16:9":
+                adapted = adapt_flat_vector_composition_aspect(base_comp, "16:9", 1920, 1080, fps)
+                if adapted.width != 1920 or adapted.height != 1080 or not adapted.scenes:
+                    composition_errors.append("Preflight bản ngang 16:9 (1920×1080) thất bại.")
+                else:
+                    adapted_outputs["16:9"] = adapted
+            elif out_key == "9:16":
+                adapted = adapt_flat_vector_composition_aspect(base_comp, "9:16", 1080, 1920, fps)
+                if adapted.width != 1080 or adapted.height != 1920 or not adapted.scenes:
+                    composition_errors.append("Preflight bản dọc 9:16 (1080×1920) thất bại.")
+                else:
+                    adapted_outputs["9:16"] = adapted
+            else:
+                composition_errors.append(f"Tỷ lệ xuất bản cuối không được hỗ trợ: {out_key}.")
+
+    has_failure = bool(
+        composition_errors
+        or caption_errors
+        or not gate_report["passed"]
+    )
+    if has_failure:
+        reasons: list[str] = []
+        if composition_errors:
+            reasons.extend(composition_errors)
+        if gate_report["unapproved_scenes"]:
+            codes = ", ".join(s["scene_code"] for s in gate_report["unapproved_scenes"])
+            reasons.append(f"Cảnh chưa APPROVED: {codes}.")
+        if gate_report["missing_fingerprint_scenes"]:
+            codes = ", ".join(s["scene_code"] for s in gate_report["missing_fingerprint_scenes"])
+            reasons.append(f"Cảnh thiếu approvedFingerprint: {codes}.")
+        if gate_report["mismatched_fingerprint_scenes"]:
+            codes = ", ".join(s["scene_code"] for s in gate_report["mismatched_fingerprint_scenes"])
+            reasons.append(f"Cảnh có approvedFingerprint không khớp nội dung hiện tại: {codes}.")
+        if caption_errors:
+            reasons.extend(caption_errors)
+
+        raise scene_review_service.FinalRenderGateError(
+            {
+                "code": "FINAL_RENDER_GATE_BLOCKED",
+                "message": " | ".join(reasons),
+                "requested_outputs": requested_outputs,
+                "composition_errors": composition_errors,
+                "unapproved_scenes": gate_report["unapproved_scenes"],
+                "missing_fingerprint_scenes": gate_report["missing_fingerprint_scenes"],
+                "mismatched_fingerprint_scenes": gate_report["mismatched_fingerprint_scenes"],
+                "caption_errors": caption_errors,
+            }
+        )
+
+    return base_comp, adapted_outputs
 
 
 def render_flat_vector_dual_aspect(
@@ -1021,30 +1193,49 @@ def render_flat_vector_dual_aspect(
     payload: FlatVectorDualAspectRenderRequest,
 ) -> FlatVectorDualAspectRenderResponse:
     """
-    Sequential Dual-Aspect Render optimized for Intel UHD Graphics 730 + 16 GB RAM:
-      1) Optional Low-Res Preview (960×540 @ 15fps)
-      2) Adaptive Horizontal 1920×1080 @ 30 FPS (16:9)
-      3) Adaptive Vertical 1080×1920 @ 30 FPS (9:16) — adaptive layout, NEVER cropped!
+    Sequential Dual-Aspect Render with non-bypassable Final Render Gate:
+      - PREVIEW_540P (render_preview_first only): allowed before scene approval.
+      - FINAL outputs (1920×1080 and/or 1080×1920): strictly require existing FLAT_VECTOR_MUSIC_VIDEO
+        composition, all scenes APPROVED with valid SHA-256 approvedFingerprint, CaptionTrack APPROVED
+        (if captions enabled), and full preflight of ALL requested outputs BEFORE any render starts.
     """
     project = db.query(Project).filter(Project.id == project_id, Project.is_deleted.is_(False)).first()
     if not project:
         raise LookupError("Không tìm thấy dự án.")
 
     rec = db.query(MotionComposition).filter(MotionComposition.project_id == project.id).first()
-    if not rec or rec.production_mode != "FLAT_VECTOR_MUSIC_VIDEO":
-        generate_flat_vector_composition(
+    requested_finals: list[str] = []
+    if payload.render_horizontal_16_9:
+        requested_finals.append("16:9")
+    if payload.render_vertical_9_16:
+        requested_finals.append("9:16")
+
+    adapted_finals: dict[str, MotionCompositionPayload] = {}
+    if requested_finals:
+        # Non-bypassable Gate + full dual-aspect preflight BEFORE starting ANY render (even preview!)
+        base_comp, adapted_finals = validate_flat_vector_final_render_gate(
             db,
             project.id,
-            FlatVectorGenerateRequest(
-                aspect_ratio="16:9",
-                fps=30,
-                style_blueprint_id=payload.style_blueprint_id,
-            ),
+            rec,
+            requested_outputs=requested_finals,
+            fps=payload.fps,
         )
-        rec = db.query(MotionComposition).filter(MotionComposition.project_id == project.id).first()
+    else:
+        # Preview-only path (PREVIEW_540P): allowed before approval
+        if not rec or rec.production_mode != "FLAT_VECTOR_MUSIC_VIDEO":
+            generate_flat_vector_composition(
+                db,
+                project.id,
+                FlatVectorGenerateRequest(
+                    aspect_ratio="16:9",
+                    fps=30,
+                    style_blueprint_id=payload.style_blueprint_id,
+                ),
+            )
+            rec = db.query(MotionComposition).filter(MotionComposition.project_id == project.id).first()
+        assert rec is not None
+        base_comp = MotionCompositionPayload.model_validate(rec.composition_json)
 
-    assert rec is not None
-    base_comp = MotionCompositionPayload.model_validate(rec.composition_json)
     base_title = payload.title or project.title
 
     preview_res: dict[str, Any] | None = None
@@ -1063,12 +1254,11 @@ def render_flat_vector_dual_aspect(
             aspect_ratio="16:9",
             title=f"{base_title} (Preview Nhanh 540p · 15fps)",
             preset_key="FV_PREVIEW_16x9_540P",
-            concurrency=2,
         )
 
-    # 2) Horizontal 1920x1080 (sequential)
+    # 2) Horizontal 1920x1080 (sequential, preflight-validated)
     if payload.render_horizontal_16_9:
-        h_comp = adapt_flat_vector_composition_aspect(base_comp, "16:9", 1920, 1080, payload.fps)
+        h_comp = adapted_finals["16:9"]
         horiz_res, _, h_row = _render_single_flat_vector_variant(
             db,
             project,
@@ -1076,15 +1266,14 @@ def render_flat_vector_dual_aspect(
             aspect_ratio="16:9",
             title=f"{base_title} (MV Ngang 1920×1080 · {payload.fps}fps)",
             preset_key=f"FV_MV_16x9_1080P_{payload.fps}FPS",
-            concurrency=2,
         )
         qa_horiz = caption_engine_service.run_render_qa_checks(
             db, project, h_comp, None, rendered_clean=h_row
         )
 
-    # 3) Vertical 1080x1920 (sequential — adaptive layout, NEVER cropped!)
+    # 3) Vertical 1080x1920 (sequential — adaptive layout, NEVER cropped, preflight-validated)
     if payload.render_vertical_9_16:
-        v_comp = adapt_flat_vector_composition_aspect(base_comp, "9:16", 1080, 1920, payload.fps)
+        v_comp = adapted_finals["9:16"]
         vert_res, _, v_row = _render_single_flat_vector_variant(
             db,
             project,
@@ -1092,7 +1281,6 @@ def render_flat_vector_dual_aspect(
             aspect_ratio="9:16",
             title=f"{base_title} (MV Dọc 1080×1920 · {payload.fps}fps)",
             preset_key=f"FV_MV_9x16_1080P_{payload.fps}FPS",
-            concurrency=2,
         )
         qa_vert = caption_engine_service.run_render_qa_checks(
             db, project, v_comp, None, rendered_clean=v_row

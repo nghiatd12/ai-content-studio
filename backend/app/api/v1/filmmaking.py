@@ -43,6 +43,8 @@ router = APIRouter(tags=["filmmaking"])
 
 
 def _handle_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, scene_review_service.FinalRenderGateError):
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.detail)
     if isinstance(exc, LookupError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, ValueError):

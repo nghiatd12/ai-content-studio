@@ -83,6 +83,10 @@ router = APIRouter(tags=["Production Suite (M6-M9)"])
 
 
 def _handle_error(exc: Exception) -> HTTPException:
+    from app.services.scene_review_service import FinalRenderGateError
+
+    if isinstance(exc, FinalRenderGateError):
+        return HTTPException(status_code=400, detail=exc.detail)
     if isinstance(exc, LookupError):
         return HTTPException(status_code=404, detail=str(exc))
     if isinstance(exc, ProviderError):

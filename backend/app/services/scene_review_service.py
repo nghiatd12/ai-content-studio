@@ -143,7 +143,7 @@ def audit_storyboard_quality(db: Session, project_id: str) -> StoryboardQualityA
                 "environment": env,
                 "character_pose": pose,
                 "action_summary": action,
-                "review_status": str(ts.get("reviewStatus") or "PENDING"),
+                "review_status": _get_scene_review_meta(sc)[0],
                 "has_concrete_action": has_action,
                 "narration_aligned": has_narr_align,
             }
@@ -263,10 +263,75 @@ def review_and_update_scene(
         raise LookupError("Không tìm thấy phân cảnh này trong cấu hình Remotion.")
 
     scene = comp.scenes[target_idx]
+    is_flat_vector = _is_flat_vector_scene(scene)
+
+    if is_flat_vector:
+        fv = dict(scene.flat_vector_scene or {})
+        old_review_status = str(fv.get("reviewStatus") or "PENDING")
+        old_action_summary = fv.get("actionSummary")
+
+        if payload.action_summary is not None:
+            fv["actionSummary"] = payload.action_summary.strip()
+
+        content_changed = fv.get("actionSummary") != old_action_summary
+        if old_review_status == "APPROVED" and content_changed and payload.review_status == "APPROVED":
+            raise ValueError(
+                "Phân cảnh đã duyệt vừa thay đổi nội dung. Hãy lưu và kiểm tra lại trước khi duyệt lại (APPROVED)."
+            )
+
+        if content_changed:
+            if old_review_status == "APPROVED":
+                fv["reviewStatus"] = "NEEDS_REVISION" if payload.review_status == "NEEDS_REVISION" else "PENDING"
+            elif payload.review_status is not None:
+                fv["reviewStatus"] = payload.review_status
+            else:
+                fv["reviewStatus"] = "PENDING"
+            if fv["reviewStatus"] != "APPROVED":
+                rec.approval_status = "DRAFT"
+        elif payload.review_status is not None:
+            fv["reviewStatus"] = payload.review_status
+            if payload.review_status != "APPROVED":
+                rec.approval_status = "DRAFT"
+        elif old_review_status:
+            fv["reviewStatus"] = old_review_status
+
+        fv.pop("approvedFingerprint", None)
+        scene.flat_vector_scene = fv
+        scene.renderer = "FLAT_VECTOR_MV"
+
+        if fv.get("reviewStatus") == "APPROVED":
+            fv["approvedFingerprint"] = compute_scene_approval_fingerprint(scene, comp)
+            scene.flat_vector_scene = fv
+
+        rec.composition_json = comp.model_dump()
+        rec.version_no += 1
+        db.commit()
+        db.refresh(rec)
+
+        return {
+            "project_id": project_id,
+            "scene_id": scene.scene_id,
+            "scene_code": scene.scene_code,
+            "renderer": scene.renderer,
+            "review_status": fv.get("reviewStatus", "PENDING"),
+            "camera_shot_type": None,
+            "character_pose": None,
+            "environment_preset": None,
+            "action_summary": fv.get("actionSummary"),
+            "approval_invalidated": content_changed and old_review_status == "APPROVED",
+            "version_no": rec.version_no,
+        }
+
     ts = dict(scene.three_scene or {})
     cam = dict(ts.get("camera") or {})
     char = dict(ts.get("character") or {})
     env = dict(ts.get("environment") or {})
+
+    old_cam_shot = cam.get("shotType")
+    old_pose = char.get("pose")
+    old_env_preset = env.get("preset")
+    old_action_summary = ts.get("actionSummary")
+    old_review_status = str(ts.get("reviewStatus") or "PENDING")
 
     if payload.regenerate_variation:
         # Cycle cleanly to a fresh shot/pose/environment distinct from neighbors
@@ -281,34 +346,61 @@ def review_and_update_scene(
         cam.pop("endPos", None)
         env["preset"] = next_env
         char["pose"] = next_pose
-        ts["reviewStatus"] = "PENDING"
 
     if payload.camera_shot_type:
         cam["shotType"] = payload.camera_shot_type
         cam.pop("startPos", None)
         cam.pop("endPos", None)
-        ts["reviewStatus"] = payload.review_status or "PENDING"
 
     if payload.character_pose:
         char["pose"] = payload.character_pose
         char["enabled"] = True
-        ts["reviewStatus"] = payload.review_status or "PENDING"
 
     if payload.environment_preset:
         env["preset"] = payload.environment_preset
-        ts["reviewStatus"] = payload.review_status or "PENDING"
 
     if payload.action_summary is not None:
-        ts["actionSummary"] = payload.action_summary
+        ts["actionSummary"] = payload.action_summary.strip()
 
-    if payload.review_status is not None:
+    content_changed = (
+        bool(payload.regenerate_variation)
+        or cam.get("shotType") != old_cam_shot
+        or char.get("pose") != old_pose
+        or env.get("preset") != old_env_preset
+        or ts.get("actionSummary") != old_action_summary
+    )
+
+    if old_review_status == "APPROVED" and content_changed and payload.review_status == "APPROVED":
+        raise ValueError(
+            "Phân cảnh đã duyệt vừa thay đổi nội dung. Hãy lưu và kiểm tra lại trước khi duyệt lại (APPROVED)."
+        )
+
+    if content_changed:
+        if old_review_status == "APPROVED":
+            ts["reviewStatus"] = "NEEDS_REVISION" if payload.review_status == "NEEDS_REVISION" else "PENDING"
+        elif payload.review_status is not None:
+            ts["reviewStatus"] = payload.review_status
+        else:
+            ts["reviewStatus"] = "PENDING"
+        if ts["reviewStatus"] != "APPROVED":
+            rec.approval_status = "DRAFT"
+    elif payload.review_status is not None:
         ts["reviewStatus"] = payload.review_status
+        if payload.review_status != "APPROVED":
+            rec.approval_status = "DRAFT"
+    elif old_review_status:
+        ts["reviewStatus"] = old_review_status
 
     ts["camera"] = cam
     ts["character"] = char
     ts["environment"] = env
+    ts.pop("approvedFingerprint", None)
     scene.three_scene = ts
     scene.renderer = "THREE_2D_IN_3D"
+
+    if ts.get("reviewStatus") == "APPROVED":
+        ts["approvedFingerprint"] = compute_scene_approval_fingerprint(scene, comp)
+        scene.three_scene = ts
 
     rec.composition_json = comp.model_dump()
     rec.version_no += 1
@@ -319,12 +411,148 @@ def review_and_update_scene(
         "project_id": project_id,
         "scene_id": scene.scene_id,
         "scene_code": scene.scene_code,
+        "renderer": scene.renderer,
         "review_status": ts.get("reviewStatus", "PENDING"),
         "camera_shot_type": cam.get("shotType"),
         "character_pose": char.get("pose"),
         "environment_preset": env.get("preset"),
+        "action_summary": ts.get("actionSummary"),
+        "approval_invalidated": content_changed and old_review_status == "APPROVED",
         "version_no": rec.version_no,
     }
+
+
+def _is_flat_vector_scene(scene: Any) -> bool:
+    renderer = getattr(scene, "renderer", None) if not isinstance(scene, dict) else scene.get("renderer")
+    fv = getattr(scene, "flat_vector_scene", None) if not isinstance(scene, dict) else scene.get("flat_vector_scene")
+    return renderer == "FLAT_VECTOR_MV" or isinstance(fv, dict)
+
+
+def _get_scene_review_meta(scene: Any) -> tuple[str, str | None]:
+    if _is_flat_vector_scene(scene):
+        fv = getattr(scene, "flat_vector_scene", None) if not isinstance(scene, dict) else scene.get("flat_vector_scene")
+        container = fv if isinstance(fv, dict) else {}
+    else:
+        ts = getattr(scene, "three_scene", None) if not isinstance(scene, dict) else scene.get("three_scene")
+        container = ts if isinstance(ts, dict) else {}
+    status = str(container.get("reviewStatus") or "PENDING").upper()
+    fp = container.get("approvedFingerprint")
+    return status, str(fp) if fp else None
+
+
+def _extract_composition_render_context(comp: MotionCompositionPayload | dict[str, Any] | None) -> dict[str, Any] | None:
+    if comp is None:
+        return None
+    comp_data = comp.model_dump() if hasattr(comp, "model_dump") else dict(comp)
+    music_sync = dict(comp_data.get("music_sync") or {})
+    return {
+        "production_mode": comp_data.get("production_mode"),
+        "audio_mode": comp_data.get("audio_mode"),
+        "fps": comp_data.get("fps"),
+        "theme": comp_data.get("theme"),
+        "audio": comp_data.get("audio"),
+        "music_sync": {
+            "enabled": music_sync.get("enabled"),
+            "bpm": music_sync.get("bpm"),
+            "beat_markers_sec": music_sync.get("beat_markers_sec") or [],
+            "visualizer_style": music_sync.get("visualizer_style"),
+            "lyrics_style": music_sync.get("lyrics_style"),
+            "timing_source": music_sync.get("timing_source"),
+            "lyrics_cues": music_sync.get("lyrics_cues") or [],
+            "hybrid_segments": music_sync.get("hybrid_segments") or [],
+        },
+    }
+
+
+def compute_scene_approval_fingerprint(
+    scene: Any,
+    comp: MotionCompositionPayload | dict[str, Any] | None = None,
+) -> str:
+    """
+    Deterministic SHA-256 fingerprint covering all render-affecting scene & composition fields
+    (flat_vector_scene, lyrics_cues, typography, animation, asset refs, layout, transition, audio, theme),
+    strictly excluding review metadata (reviewStatus, approvedFingerprint).
+    """
+    data = scene.model_dump() if hasattr(scene, "model_dump") else dict(scene)
+    for nested_key in ("three_scene", "flat_vector_scene"):
+        if isinstance(data.get(nested_key), dict):
+            nested_copy = dict(data[nested_key])
+            nested_copy.pop("reviewStatus", None)
+            nested_copy.pop("approvedFingerprint", None)
+            data[nested_key] = nested_copy
+    payload: dict[str, Any] = {"scene": data}
+    ctx = _extract_composition_render_context(comp)
+    if ctx is not None:
+        payload["composition_context"] = ctx
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class FinalRenderGateError(ValueError):
+    """Structured error raised when Final Render Gate blocks an unapproved/invalid composition."""
+
+    def __init__(self, detail: dict[str, Any]) -> None:
+        self.detail = detail
+        super().__init__(str(detail.get("message") or "Final Render Gate blocked."))
+
+
+def evaluate_scene_review_gate_detailed(comp: MotionCompositionPayload) -> dict[str, Any]:
+    """
+    Detailed non-bypassable Scene Review Gate evaluation.
+    Categorizes empty compositions, unapproved scenes, missing fingerprints, and mismatched/stale fingerprints.
+    """
+    composition_errors: list[str] = []
+    unapproved_scenes: list[dict[str, Any]] = []
+    missing_fingerprint_scenes: list[dict[str, Any]] = []
+    mismatched_fingerprint_scenes: list[dict[str, Any]] = []
+    blocked_codes: list[str] = []
+
+    if not comp.scenes:
+        composition_errors.append("Composition chưa có phân cảnh nào (scenes rỗng).")
+        return {
+            "passed": False,
+            "blocked_codes": ["NO_SCENES"],
+            "composition_errors": composition_errors,
+            "unapproved_scenes": unapproved_scenes,
+            "missing_fingerprint_scenes": missing_fingerprint_scenes,
+            "mismatched_fingerprint_scenes": mismatched_fingerprint_scenes,
+        }
+
+    for idx, sc in enumerate(comp.scenes, start=1):
+        code = sc.scene_code or f"SC-{idx:02d}"
+        status, approved_fp = _get_scene_review_meta(sc)
+        current_fp = compute_scene_approval_fingerprint(sc, comp)
+        scene_blocked = False
+
+        if status != "APPROVED":
+            unapproved_scenes.append(
+                {"scene_id": sc.scene_id, "scene_code": code, "review_status": status}
+            )
+            scene_blocked = True
+        elif not approved_fp:
+            missing_fingerprint_scenes.append({"scene_id": sc.scene_id, "scene_code": code})
+            scene_blocked = True
+        elif approved_fp != current_fp:
+            mismatched_fingerprint_scenes.append({"scene_id": sc.scene_id, "scene_code": code})
+            scene_blocked = True
+
+        if scene_blocked:
+            blocked_codes.append(code)
+
+    return {
+        "passed": len(blocked_codes) == 0 and len(composition_errors) == 0,
+        "blocked_codes": blocked_codes,
+        "composition_errors": composition_errors,
+        "unapproved_scenes": unapproved_scenes,
+        "missing_fingerprint_scenes": missing_fingerprint_scenes,
+        "mismatched_fingerprint_scenes": mismatched_fingerprint_scenes,
+    }
+
+
+def evaluate_scene_review_gate(comp: MotionCompositionPayload) -> tuple[bool, list[str]]:
+    """Return (all_scenes_approved_and_valid, blocked_scene_codes) for Final Render Gate."""
+    report = evaluate_scene_review_gate_detailed(comp)
+    return bool(report["passed"]), list(report["blocked_codes"])
 
 
 # ==================== 3. Isolated Single-Scene Preview Render (Never Re-Renders Other Scenes!) ====================

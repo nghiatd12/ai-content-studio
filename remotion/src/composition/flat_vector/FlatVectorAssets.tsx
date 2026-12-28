@@ -1,6 +1,7 @@
 import React from 'react';
-import { Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { useCurrentFrame, useVideoConfig } from 'remotion';
 import type { FlatAssetInstanceSpec } from './types';
+import { computeAssetMotionState } from './flatVectorMath';
 
 export interface FlatAssetComponentProps {
   spec: FlatAssetInstanceSpec;
@@ -21,90 +22,30 @@ const AssetMotionFrame: React.FC<{
 }> = ({ spec, beatPulse, baseWidth, baseHeight, children }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames, width, height } = useVideoConfig();
-  const t = frame / fps;
-  const rawP = Math.min(1, Math.max(0, frame / Math.max(1, durationInFrames - 1)));
-
-  const scaleBase = spec.scale ?? 1.0;
-  const rotBase = spec.rotation ?? 0;
-  const movement = spec.movement ?? 'FLOAT_BOB';
-  const dir = spec.direction ?? 'LTR';
-  const entrance = spec.entrance ?? 'POP';
-  const exit = spec.exit ?? 'NONE';
-
-  // Controlled entrance (first 14 frames)
-  const enterSpring = spring({ frame, fps, config: { damping: 14, stiffness: 180 } });
-  const exitFrames = 10;
-  const exitP =
-    exit === 'NONE'
-      ? 1
-      : interpolate(
-          frame,
-          [Math.max(0, durationInFrames - exitFrames), durationInFrames],
-          [1, 0],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        );
-
-  let enterTx = 0;
-  let enterTy = 0;
-  let enterScale = 1;
-  let enterOpacity = 1;
-
-  if (entrance === 'POP') {
-    enterScale = interpolate(enterSpring, [0, 1], [0.68, 1]);
-    enterOpacity = enterSpring;
-  } else if (entrance === 'SLIDE_LEFT') {
-    enterTx = interpolate(enterSpring, [0, 1], [width * 0.24, 0]);
-    enterOpacity = enterSpring;
-  } else if (entrance === 'SLIDE_RIGHT') {
-    enterTx = interpolate(enterSpring, [0, 1], [-width * 0.24, 0]);
-    enterOpacity = enterSpring;
-  } else if (entrance === 'SLIDE_UP') {
-    enterTy = interpolate(enterSpring, [0, 1], [height * 0.16, 0]);
-    enterOpacity = enterSpring;
-  } else if (entrance === 'FADE') {
-    enterOpacity = enterSpring;
-  }
-
-  let moveTx = 0;
-  let moveTy = 0;
-  let moveRot = 0;
-  let beatScale = 1;
-
-  if (movement === 'GLIDE_HORIZONTAL') {
-    const span = width * 1.15;
-    const eased = Easing.inOut(Easing.sin)(rawP);
-    moveTx = dir === 'RTL' ? interpolate(eased, [0, 1], [span * 0.52, -span * 0.52]) : interpolate(eased, [0, 1], [-span * 0.52, span * 0.52]);
-  } else if (movement === 'PARADE_LOOP') {
-    const span = width * 1.25;
-    const cycle = (t * 0.24) % 1;
-    moveTx = dir === 'RTL' ? interpolate(cycle, [0, 1], [span * 0.55, -span * 0.55]) : interpolate(cycle, [0, 1], [-span * 0.55, span * 0.55]);
-  } else if (movement === 'FLOAT_BOB') {
-    moveTy = Math.sin(t * 2.2) * 10;
-  } else if (movement === 'BEAT_BOUNCE') {
-    beatScale = 1 + beatPulse * 0.1;
-    moveTy = -beatPulse * 10;
-  } else if (movement === 'ROTATE_SLOW') {
-    moveRot = t * 24 + beatPulse * 10;
-  }
-
-  const finalScale = scaleBase * enterScale * beatScale * (exit === 'POP' ? exitP : 1);
-  const finalOpacity = Math.max(0, Math.min(1, enterOpacity * (exit === 'FADE' ? exitP : 1)));
-
-  const leftPx = ((spec.xPct ?? 50) / 100) * width - baseWidth / 2;
-  const topPx = ((spec.yPct ?? 50) / 100) * height - baseHeight / 2;
+  const st = computeAssetMotionState(
+    spec,
+    frame,
+    fps,
+    durationInFrames,
+    width,
+    height,
+    baseWidth,
+    baseHeight,
+    beatPulse,
+  );
 
   return (
     <div
       style={{
         position: 'absolute',
-        left: leftPx,
-        top: topPx,
+        left: st.leftPx,
+        top: st.topPx,
         width: baseWidth,
         height: baseHeight,
-        zIndex: (spec.depthLayer ?? 2) * 10,
-        opacity: finalOpacity,
+        zIndex: st.zIndex,
+        opacity: st.opacity,
         pointerEvents: 'none',
-        transform: `translate(${(enterTx + moveTx).toFixed(1)}px, ${(enterTy + moveTy).toFixed(1)}px) scale(${finalScale.toFixed(4)}) rotate(${(rotBase + moveRot).toFixed(2)}deg)`,
+        transform: `translate(${st.tx.toFixed(1)}px, ${st.ty.toFixed(1)}px) scale(${st.scale.toFixed(4)}) rotate(${st.rotation.toFixed(2)}deg)`,
         transformOrigin: 'center center',
       }}
     >

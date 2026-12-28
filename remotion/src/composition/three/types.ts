@@ -144,6 +144,19 @@ export interface ThreeSceneSpec {
   postProcessing?: ThreePostProcessingSpec;
 }
 
+export type CaptionPosition = 'TOP' | 'CENTER' | 'LOWER_THIRD' | 'BOTTOM';
+export type CaptionFontFamily = 'BE_VIETNAM_PRO' | 'SYSTEM_SANS';
+export type CaptionEntryEffect = 'NONE' | 'FADE' | 'SLIDE_UP' | 'POP' | 'TYPEWRITER';
+
+export interface CaptionStyleSpec {
+  position?: CaptionPosition;
+  font_family?: CaptionFontFamily;
+  font_size?: number;
+  max_chars_per_line?: number;
+  max_lines?: number;
+  entry_effect?: CaptionEntryEffect;
+}
+
 export interface CaptionWordItem {
   word: string;
   start_sec: number;
@@ -157,12 +170,14 @@ export interface CaptionGroupSpec {
   end_sec: number;
   text: string;
   words: CaptionWordItem[];
+  line_break_after?: number[];
 }
 
 export interface CaptionOverlaySpec {
   enabled: boolean;
   preset?: 'TIKTOK_BOLD_POP' | 'CINEMATIC_CLEAN' | 'NEON_KARAOKE';
-  grouping_mode?: 'GROUP_1_3_WORDS' | 'SENTENCE';
+  grouping_mode?: 'SEMANTIC_PHRASE' | 'GROUP_1_3_WORDS' | 'SENTENCE';
   highlighted_keywords?: string[];
+  style?: CaptionStyleSpec;
   groups: CaptionGroupSpec[];
 }

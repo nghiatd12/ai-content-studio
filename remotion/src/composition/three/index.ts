@@ -12,4 +12,10 @@ export {
   SceneTransition,
 } from './PostProcessing';
 export { ThreeDSceneStage } from './ThreeDSceneStage';
+export {
+  computeCaptionEntryMotion,
+  computeSafeCaptionFontSize,
+  resolveCaptionLayout,
+  splitCaptionGroupIntoLines,
+} from './captionLayout';
 export * from './types';

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
+from math import isfinite
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # ==================== 1. Reference Intelligence (VIDEO.md) ====================
@@ -155,18 +156,51 @@ class ReusableLibraryItemResponse(BaseModel):
 
 
 class WordTimestampEntry(BaseModel):
-    word: str
+    word: str = Field(..., min_length=1, max_length=100)
     start_sec: float = Field(..., ge=0.0)
     end_sec: float = Field(..., ge=0.0)
     highlight: bool = False
 
+    @model_validator(mode="after")
+    def validate_word_and_time(self) -> "WordTimestampEntry":
+        if not self.word.strip() or any(ord(char) < 32 and char not in "\\t" for char in self.word):
+            raise ValueError("Từ phụ đề không được rỗng hoặc chứa ký tự điều khiển.")
+        if not isfinite(self.start_sec) or not isfinite(self.end_sec) or self.end_sec <= self.start_sec:
+            raise ValueError("Mỗi từ phải có thời gian hữu hạn và end_sec lớn hơn start_sec.")
+        return self
+
+
+class CaptionStyleSpec(BaseModel):
+    position: Literal["TOP", "CENTER", "LOWER_THIRD", "BOTTOM"] = "BOTTOM"
+    font_family: Literal["BE_VIETNAM_PRO", "SYSTEM_SANS"] = "BE_VIETNAM_PRO"
+    font_size: int = Field(default=68, ge=18, le=120)
+    max_chars_per_line: int = Field(default=24, ge=8, le=48)
+    max_lines: int = Field(default=2, ge=1, le=3)
+    entry_effect: Literal["NONE", "FADE", "SLIDE_UP", "POP", "TYPEWRITER"] = "POP"
+
 
 class CaptionGroupItem(BaseModel):
-    group_index: int
-    start_sec: float
-    end_sec: float
-    text: str
-    words: list[WordTimestampEntry] = Field(default_factory=list)
+    group_index: int = Field(..., ge=1)
+    start_sec: float = Field(..., ge=0.0)
+    end_sec: float = Field(..., ge=0.0)
+    text: str = Field(..., min_length=1, max_length=500)
+    words: list[WordTimestampEntry] = Field(default_factory=list, max_length=100)
+    line_break_after: list[int] = Field(default_factory=list, max_length=99)
+
+    @model_validator(mode="after")
+    def validate_group(self) -> "CaptionGroupItem":
+        if not self.text.strip():
+            raise ValueError("Nội dung cụm phụ đề không được để trống.")
+        if "\n" in self.text or "\r" in self.text:
+            raise ValueError("Không chèn ký tự xuống dòng trực tiếp vào text; hãy dùng line_break_after.")
+        if not isfinite(self.start_sec) or not isfinite(self.end_sec) or self.end_sec <= self.start_sec:
+            raise ValueError("Cụm phụ đề phải có thời gian hữu hạn và end_sec lớn hơn start_sec.")
+        if not self.words:
+            raise ValueError("Mỗi cụm phụ đề cần ít nhất một từ có timestamp.")
+        breaks = self.line_break_after
+        if breaks != sorted(set(breaks)) or any(index < 0 or index >= len(self.words) - 1 for index in breaks):
+            raise ValueError("Điểm ngắt dòng phải tăng dần và nằm giữa các từ trong cụm.")
+        return self
 
 
 class CaptionBuildRequest(BaseModel):
@@ -178,7 +212,8 @@ class CaptionBuildRequest(BaseModel):
     highlighted_keywords: list[str] = Field(default_factory=list)
     total_duration_sec: float | None = Field(default=None, ge=1.0, le=600.0)
     timing_source: Literal["PROVIDER_SYNCED", "AUDIO_ANALYSIS_DRAFT", "USER_EDITED"] = "AUDIO_ANALYSIS_DRAFT"
-    explicit_words: list[WordTimestampEntry] | None = None
+    explicit_words: list[WordTimestampEntry] | None = Field(default=None, max_length=2000)
+    style: CaptionStyleSpec = Field(default_factory=CaptionStyleSpec)
     approve_transcript: bool = False
 
 
@@ -188,7 +223,9 @@ class CaptionUpdateRequest(BaseModel):
     grouping_mode: Literal["SEMANTIC_PHRASE", "GROUP_1_3_WORDS", "SENTENCE"] | None = None
     timing_source: Literal["PROVIDER_SYNCED", "AUDIO_ANALYSIS_DRAFT", "USER_EDITED"] | None = None
     highlighted_keywords: list[str] | None = None
-    words: list[WordTimestampEntry] | None = None
+    words: list[WordTimestampEntry] | None = Field(default=None, max_length=2000)
+    groups: list[CaptionGroupItem] | None = Field(default=None, max_length=2000)
+    style: CaptionStyleSpec | None = None
     original_transcript: str | None = None
     approve_transcript: bool | None = None
     approve_proofread: bool | None = None
@@ -217,6 +254,7 @@ class CaptionTrackResponse(BaseModel):
     word_count: int
     words: list[WordTimestampEntry]
     groups: list[CaptionGroupItem]
+    style: CaptionStyleSpec = Field(default_factory=CaptionStyleSpec)
     highlighted_keywords: list[str]
     ass_content: str
     words_json_url: str | None = None

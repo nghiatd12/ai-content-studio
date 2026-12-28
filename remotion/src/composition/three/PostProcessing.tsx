@@ -2,6 +2,11 @@ import React from 'react';
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { MotionThemeSpec, MotionTypographySpec, TransitionType } from '../types';
 import type { CaptionOverlaySpec, ThreePostProcessingSpec, ThreeTransitionKind } from './types';
+import {
+  computeCaptionEntryMotion,
+  resolveCaptionLayout,
+  splitCaptionGroupIntoLines,
+} from './captionLayout';
 
 /**
  * Dynamic Vietnamese Typography Size Calculator.
@@ -296,8 +301,8 @@ export const AnimatedTypography: React.FC<{
 };
 
 /**
- * CaptionOverlayLayer — TikTok-safe 1–3 word animated Vietnamese captions with dynamic font sizing,
- * crisp spacing, active-word gold pop, and cyan keyword highlights. Zero clipping guaranteed.
+ * CaptionOverlayLayer — TikTok-safe animated Vietnamese captions honoring CaptionStyleSpec
+ * (position, font_family, font_size, max_lines, entry_effect) and explicit line_break_after.
  */
 export const CaptionOverlayLayer: React.FC<{
   captionOverlay?: CaptionOverlaySpec | null;
@@ -316,90 +321,99 @@ export const CaptionOverlayLayer: React.FC<{
     return null;
   }
 
-  const isPortrait = height > width;
-  const padLeft = Math.round(width * (isPortrait ? 0.08 : 0.08));
-  const padRight = Math.round(width * (isPortrait ? 0.11 : 0.08));
-  const safeWidthPx = Math.max(240, width - padLeft - padRight);
-
   const preset = captionOverlay.preset ?? 'TIKTOK_BOLD_POP';
+  const layout = resolveCaptionLayout(captionOverlay.style, preset, width, height, activeGroup);
+  const lines = splitCaptionGroupIntoLines(activeGroup);
+  if (lines.length === 0) {
+    return null;
+  }
+
   const localFrames = Math.max(0, Math.round((sec - activeGroup.start_sec) * fps));
   const pop = spring({ frame: localFrames, fps, config: { damping: 14, stiffness: 220 } });
-  const scale = interpolate(pop, [0, 1], [0.9, 1]);
+  const motion = computeCaptionEntryMotion(layout.entryEffect, localFrames, pop);
   const kwSet = new Set((captionOverlay.highlighted_keywords ?? []).map((k) => k.toLowerCase()));
+  const isTypewriter = layout.entryEffect === 'TYPEWRITER';
 
-  const idealSize =
-    preset === 'CINEMATIC_CLEAN'
-      ? Math.round((isPortrait ? width : height) * 0.04)
-      : Math.round((isPortrait ? width : height) * 0.052);
-  const fontSize = computeSafeFontSize(activeGroup.text, safeWidthPx - 56, idealSize, 26, 2);
+  let globalWordIdx = 0;
 
   return (
     <AbsoluteFill
       style={{
         pointerEvents: 'none',
-        justifyContent: 'flex-end',
+        justifyContent: layout.justifyContent,
         alignItems: 'center',
-        paddingBottom: Math.round(height * (isPortrait ? 0.135 : 0.095)),
-        paddingLeft: padLeft,
-        paddingRight: padRight,
+        paddingTop: layout.paddingTop,
+        paddingBottom: layout.paddingBottom,
+        paddingLeft: layout.padLeft,
+        paddingRight: layout.padRight,
       }}
     >
       <div
         style={{
-          maxWidth: safeWidthPx,
+          maxWidth: layout.safeWidthPx,
           padding: preset === 'CINEMATIC_CLEAN' ? '14px 26px' : '16px 30px',
           borderRadius: preset === 'CINEMATIC_CLEAN' ? 14 : 22,
           backgroundColor: 'rgba(13, 16, 28, 0.84)',
           border: `1.5px solid ${preset === 'NEON_KARAOKE' ? theme.accent_primary : 'rgba(139, 124, 255, 0.36)'}`,
           boxShadow: '0 14px 36px rgba(4, 6, 16, 0.65)',
-          transform: `scale(${scale.toFixed(4)})`,
+          opacity: motion.opacity,
+          transform: motion.transform,
           textAlign: 'center',
+          fontFamily: layout.fontFamily,
           display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-          columnGap: Math.round(fontSize * 0.3),
+          flexDirection: 'column',
+          alignItems: 'center',
           rowGap: 6,
           lineHeight: 1.24,
         }}
       >
-        {(activeGroup.words && activeGroup.words.length > 0
-          ? activeGroup.words
-          : activeGroup.text.split(/\s+/).map((w) => ({
-              word: w,
-              start_sec: activeGroup.start_sec,
-              end_sec: activeGroup.end_sec,
-              highlight: false,
-            }))
-        ).map((w, idx) => {
-          const isSpeaking = sec >= w.start_sec && sec <= w.end_sec + 0.08;
-          const clean = w.word.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-          const isKeyword =
-            Boolean(w.highlight) ||
-            kwSet.has(clean) ||
-            Array.from(kwSet).some((k) => k.split(/\s+/).includes(clean) && clean.length >= 2);
-          const wordColor = isSpeaking
-            ? '#FFB86C'
-            : isKeyword
-              ? theme.accent_secondary
-              : '#F3F5F8';
-          return (
-            <span
-              key={idx}
-              style={{
-                fontSize,
-                fontWeight: 800,
-                color: wordColor,
-                textShadow: isSpeaking
-                  ? '0 0 18px rgba(255, 184, 108, 0.68), 0 3px 12px rgba(0,0,0,0.92)'
-                  : '0 3px 12px rgba(0, 0, 0, 0.9)',
-                transform: isSpeaking ? 'scale(1.06)' : 'scale(1)',
-                display: 'inline-block',
-              }}
-            >
-              {w.word}
-            </span>
-          );
-        })}
+        {lines.map((lineWords, lineIdx) => (
+          <div
+            key={lineIdx}
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              columnGap: Math.round(layout.fontSize * 0.3),
+              rowGap: 4,
+            }}
+          >
+            {lineWords.map((w, wordIdx) => {
+              const currentGlobalIdx = globalWordIdx++;
+              const isVisibleInTypewriter =
+                !isTypewriter || currentGlobalIdx === 0 || sec >= w.start_sec - 0.02;
+              const isSpeaking = sec >= w.start_sec && sec <= w.end_sec + 0.08;
+              const clean = w.word.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+              const isKeyword =
+                Boolean(w.highlight) ||
+                kwSet.has(clean) ||
+                Array.from(kwSet).some((k) => k.split(/\s+/).includes(clean) && clean.length >= 2);
+              const wordColor = isSpeaking
+                ? '#FFB86C'
+                : isKeyword
+                  ? theme.accent_secondary
+                  : '#F3F5F8';
+              return (
+                <span
+                  key={`${lineIdx}-${wordIdx}`}
+                  style={{
+                    fontSize: layout.fontSize,
+                    fontWeight: 800,
+                    color: wordColor,
+                    opacity: isVisibleInTypewriter ? 1 : 0,
+                    textShadow: isSpeaking
+                      ? '0 0 18px rgba(255, 184, 108, 0.68), 0 3px 12px rgba(0,0,0,0.92)'
+                      : '0 3px 12px rgba(0, 0, 0, 0.9)',
+                    transform: isSpeaking ? 'scale(1.06)' : 'scale(1)',
+                    display: 'inline-block',
+                  }}
+                >
+                  {w.word}
+                </span>
+              );
+            })}
+          </div>
+        ))}
       </div>
     </AbsoluteFill>
   );

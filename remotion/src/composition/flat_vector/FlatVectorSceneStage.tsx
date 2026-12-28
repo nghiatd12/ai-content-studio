@@ -2,21 +2,19 @@ import React from 'react';
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { MotionMusicSyncSpec } from '../types';
 import { AnimatedObjects } from './FlatVectorAssets';
+import {
+  getAdaptiveTypoBox,
+  resolveFlatPalette,
+  resolveFlatVectorLyricSlices,
+  type ResolvedFlatLyricSlice,
+} from './flatVectorMath';
 import { GraphicTransition } from './GraphicTransitions';
 import { DynamicTextComposition, solveKineticFontSize } from './KineticTypography';
 import {
-  FLAT_COLOR_PALETTES,
-  type FlatColorKey,
   type FlatColorPalette,
-  type FlatLyricLineItem,
   type FlatSceneLayoutKind,
   type FlatVectorSceneSpec,
 } from './types';
-
-function resolvePalette(key?: FlatColorKey): FlatColorPalette {
-  if (key && FLAT_COLOR_PALETTES[key]) return FLAT_COLOR_PALETTES[key];
-  return FLAT_COLOR_PALETTES.ROYAL_BLUE;
-}
 
 /**
  * Clean flat-vector background graphic layer (zero heavy 3D, ultra-fast on Intel UHD 730).
@@ -228,137 +226,6 @@ const FlatGraphicBackdrop: React.FC<{
 };
 
 /**
- * Compute adaptive typography container box (width, height, position, alignment, targetLines)
- * independently for Horizontal (1920x1080) and Vertical (1080x1920) — NEVER cropping!
- */
-function getAdaptiveTypoBox(
-  layout: FlatSceneLayoutKind,
-  width: number,
-  height: number,
-  isPortrait: boolean,
-  textAreaPct: number,
-): {
-  left: number;
-  top: number;
-  boxWidth: number;
-  boxHeight: number;
-  align: 'left' | 'center' | 'right';
-  targetLines: number;
-  maxFontPx: number;
-} {
-  const clampedPct = Math.max(30, Math.min(65, textAreaPct || 46));
-  const safeX = Math.round(width * (isPortrait ? 0.08 : 0.065));
-  const safeTop = Math.round(height * (isPortrait ? 0.11 : 0.08));
-  const safeBottom = Math.round(height * (isPortrait ? 0.14 : 0.09));
-  const innerW = width - safeX * 2;
-  const innerH = height - safeTop - safeBottom;
-
-  switch (layout) {
-    case 'LARGE_TYPO_SMALL_ILLUS':
-      if (isPortrait) {
-        return {
-          left: safeX,
-          top: safeTop,
-          boxWidth: innerW,
-          boxHeight: Math.round(innerH * 0.48),
-          align: 'left',
-          targetLines: 3,
-          maxFontPx: 108,
-        };
-      }
-      return {
-        left: safeX,
-        top: Math.round(height * 0.18),
-        boxWidth: Math.round(width * 0.5),
-        boxHeight: Math.round(height * 0.64),
-        align: 'left',
-        targetLines: 3,
-        maxFontPx: 112,
-      };
-
-    case 'SPLIT_COMPOSITION':
-      if (isPortrait) {
-        return {
-          left: safeX,
-          top: safeTop,
-          boxWidth: innerW,
-          boxHeight: Math.round(height * 0.36),
-          align: 'center',
-          targetLines: 3,
-          maxFontPx: 96,
-        };
-      }
-      return {
-        left: safeX,
-        top: Math.round(height * 0.16),
-        boxWidth: Math.round(width * 0.4),
-        boxHeight: Math.round(height * 0.68),
-        align: 'left',
-        targetLines: 3,
-        maxFontPx: 98,
-      };
-
-    case 'HORIZONTAL_JOURNEY':
-    case 'REPEATING_MOTIF_PARADE':
-      return {
-        left: safeX,
-        top: safeTop,
-        boxWidth: innerW,
-        boxHeight: Math.round(height * (isPortrait ? 0.38 : 0.42)),
-        align: 'center',
-        targetLines: 2,
-        maxFontPx: isPortrait ? 94 : 108,
-      };
-
-    case 'CENTER_HERO_OBJECT':
-      return {
-        left: safeX,
-        top: safeTop,
-        boxWidth: innerW,
-        boxHeight: Math.round(height * (isPortrait ? 0.28 : 0.28)),
-        align: 'center',
-        targetLines: 2,
-        maxFontPx: isPortrait ? 86 : 94,
-      };
-
-    case 'FULL_KINETIC_WORDS':
-    case 'CHORUS_HIGHLIGHT':
-      return {
-        left: safeX,
-        top: Math.round(height * (isPortrait ? 0.2 : 0.16)),
-        boxWidth: innerW,
-        boxHeight: Math.round(height * (clampedPct / 100)),
-        align: 'center',
-        targetLines: isPortrait ? 3 : 2,
-        maxFontPx: isPortrait ? 118 : 132,
-      };
-
-    case 'MULTI_OBJECT_COLLAGE':
-      return {
-        left: safeX,
-        top: Math.round(height * (isPortrait ? 0.3 : 0.28)),
-        boxWidth: innerW,
-        boxHeight: Math.round(height * (isPortrait ? 0.36 : 0.42)),
-        align: 'center',
-        targetLines: 2,
-        maxFontPx: isPortrait ? 92 : 104,
-      };
-
-    case 'MINIMALIST_LYRIC':
-    default:
-      return {
-        left: safeX,
-        top: Math.round(height * (isPortrait ? 0.28 : 0.24)),
-        boxWidth: innerW,
-        boxHeight: Math.round(height * (isPortrait ? 0.42 : 0.5)),
-        align: 'center',
-        targetLines: isPortrait ? 3 : 2,
-        maxFontPx: isPortrait ? 102 : 116,
-      };
-  }
-}
-
-/**
  * Beat-reactive minimal flat equalizer bar pinned safely at the bottom edge for music energy.
  */
 const FlatBeatStrip: React.FC<{
@@ -408,18 +275,8 @@ const FlatBeatStrip: React.FC<{
   );
 };
 
-interface ResolvedLyricSlice {
-  text: string;
-  fromLocalFrame: number;
-  durationInFrames: number;
-  startGlobalSec: number;
-  endGlobalSec: number;
-  highlightWords?: string[];
-  words?: Array<{ word: string; start_sec: number; end_sec: number }>;
-}
-
 const SingleLyricBeatSlide: React.FC<{
-  slice: ResolvedLyricSlice;
+  slice: ResolvedFlatLyricSlice;
   spec: FlatVectorSceneSpec;
   palette: FlatColorPalette;
   box: ReturnType<typeof getAdaptiveTypoBox>;
@@ -487,70 +344,16 @@ export const FlatVectorSceneStage: React.FC<{
   const sceneDurSec = durationInFrames / fps;
   const sceneEndSec = sceneStartSec + sceneDurSec;
 
-  const palette = resolvePalette(spec.colorKey);
-  const splitPalette = resolvePalette(spec.splitColorKey ?? (spec.colorKey === 'YELLOW' ? 'ROYAL_BLUE' : 'YELLOW'));
+  const palette = resolveFlatPalette(spec.colorKey);
+  const splitPalette = resolveFlatPalette(spec.splitColorKey ?? (spec.colorKey === 'YELLOW' ? 'ROYAL_BLUE' : 'YELLOW'));
   const layout: FlatSceneLayoutKind = spec.layout ?? 'LARGE_TYPO_SMALL_ILLUS';
   const energyLevel = spec.energyLevel ?? (spec.musicSection === 'CHORUS' ? 'HIGH' : 'MEDIUM');
   const box = getAdaptiveTypoBox(layout, width, height, isPortrait, spec.textAreaPct ?? 46);
 
-  // Resolve lyric lines for this scene:
-  // 1) Explicit scene spec.lyricLines
-  // 2) Matching global musicSync.lyrics_cues inside [sceneStartSec, sceneEndSec)
-  // 3) Fallback to spec.primaryText / fallbackTitle
-  const rawLines: FlatLyricLineItem[] = React.useMemo(() => {
-    if (spec.lyricLines && spec.lyricLines.length > 0) {
-      return spec.lyricLines;
-    }
-    if (musicSync?.lyrics_cues && musicSync.lyrics_cues.length > 0) {
-      const matched = musicSync.lyrics_cues.filter(
-        (c) => c.end_sec > sceneStartSec + 0.1 && c.start_sec < sceneEndSec - 0.1,
-      );
-      if (matched.length > 0) {
-        return matched.map((c) => ({
-          text: c.text,
-          start_sec: c.start_sec,
-          end_sec: c.end_sec,
-          words: c.words,
-        }));
-      }
-    }
-    return [{ text: spec.primaryText || fallbackTitle }];
-  }, [spec.lyricLines, spec.primaryText, fallbackTitle, musicSync?.lyrics_cues, sceneStartSec, sceneEndSec]);
-
-  const resolvedSlices: ResolvedLyricSlice[] = React.useMemo(() => {
-    const count = Math.max(1, rawLines.length);
-    const defaultSliceFrames = Math.max(12, Math.floor(durationInFrames / count));
-
-    return rawLines.map((line, idx) => {
-      let fromF = idx * defaultSliceFrames;
-      let durF = idx === count - 1 ? Math.max(12, durationInFrames - fromF) : defaultSliceFrames;
-      let startG = sceneStartSec + fromF / fps;
-      let endG = sceneStartSec + (fromF + durF) / fps;
-
-      if (typeof line.start_sec === 'number' && typeof line.end_sec === 'number' && line.end_sec > line.start_sec) {
-        // Detect if timestamps are global (>= sceneStartSec - 0.5) or scene-relative
-        const isGlobal = line.start_sec >= sceneStartSec - 0.5 && sceneStartSec > 0.5;
-        const relStart = isGlobal ? Math.max(0, line.start_sec - sceneStartSec) : Math.max(0, line.start_sec);
-        const relEnd = isGlobal
-          ? Math.min(sceneDurSec, Math.max(relStart + 0.4, line.end_sec - sceneStartSec))
-          : Math.min(sceneDurSec, Math.max(relStart + 0.4, line.end_sec));
-        fromF = Math.min(durationInFrames - 12, Math.max(0, Math.round(relStart * fps)));
-        durF = Math.max(12, Math.min(durationInFrames - fromF, Math.round((relEnd - relStart) * fps)));
-        startG = sceneStartSec + relStart;
-        endG = sceneStartSec + relEnd;
-      }
-
-      return {
-        text: line.text,
-        fromLocalFrame: fromF,
-        durationInFrames: durF,
-        startGlobalSec: startG,
-        endGlobalSec: endG,
-        highlightWords: line.highlight_words,
-        words: line.words,
-      };
-    });
-  }, [rawLines, durationInFrames, fps, sceneStartSec, sceneDurSec]);
+  const resolvedSlices: ResolvedFlatLyricSlice[] = React.useMemo(
+    () => resolveFlatVectorLyricSlices(spec, fallbackTitle, sceneStartSec, durationInFrames, fps, musicSync),
+    [spec, fallbackTitle, sceneStartSec, durationInFrames, fps, musicSync],
+  );
 
   return (
     <GraphicTransition kind={spec.transition ?? 'COLOR_TRANSFORM'} palette={palette}>

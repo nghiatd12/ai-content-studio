@@ -10,6 +10,7 @@ import subprocess
 import unicodedata
 import uuid
 from datetime import datetime, timezone
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from app.schemas.filmmaking import (
     CaptionBuildRequest,
     CaptionGroupItem,
     CaptionSemanticAudit,
+    CaptionStyleSpec,
     CaptionTrackResponse,
     CaptionUpdateRequest,
     DualRenderRequest,
@@ -137,6 +139,124 @@ def _format_ass_time(sec: float) -> str:
         whole_s += 1
         centis = 0
     return f"{hours}:{minutes:02d}:{whole_s:02d}.{centis:02d}"
+
+
+CAPTION_DOCUMENT_VERSION = 2
+
+
+def _normalize_words(words: list[WordTimestampEntry]) -> list[WordTimestampEntry]:
+    normalized = [w.model_copy(update={"word": unicodedata.normalize("NFC", w.word.strip())}) for w in words]
+    if not normalized:
+        raise ValueError("Caption Track phải có ít nhất một từ có nội dung.")
+    return normalized
+
+
+def _validate_word_timeline(words: list[WordTimestampEntry], duration_sec: float) -> None:
+    if not isfinite(duration_sec) or duration_sec <= 0:
+        raise ValueError("Thời lượng timeline phụ đề không hợp lệ.")
+    previous_end = -1.0
+    for index, word in enumerate(words):
+        if not word.word.strip():
+            raise ValueError(f"Từ phụ đề #{index + 1} không có nội dung.")
+        if not isfinite(word.start_sec) or not isfinite(word.end_sec) or word.end_sec <= word.start_sec:
+            raise ValueError(f"Từ phụ đề #{index + 1} có khoảng thời gian không hợp lệ.")
+        if word.start_sec < previous_end - 0.001:
+            raise ValueError(f"Timestamp của từ phụ đề #{index + 1} bị đảo thứ tự hoặc chồng lấn.")
+        if word.end_sec > duration_sec + 0.001:
+            raise ValueError(f"Từ phụ đề #{index + 1} vượt quá thời lượng audio/timeline ({duration_sec:.2f}s).")
+        previous_end = word.end_sec
+
+
+def _validate_caption_groups(
+    groups: list[CaptionGroupItem], duration_sec: float
+) -> list[CaptionGroupItem]:
+    if not groups:
+        raise ValueError("Caption Track phải có ít nhất một cụm phụ đề.")
+    normalized_groups: list[CaptionGroupItem] = []
+    previous_end = -1.0
+    flattened: list[WordTimestampEntry] = []
+    for index, group in enumerate(groups, start=1):
+        if group.group_index != index:
+            raise ValueError("Chỉ số các cụm phụ đề phải liên tục, bắt đầu từ 1.")
+        if group.start_sec < previous_end - 0.001:
+            raise ValueError(f"Cụm phụ đề #{index} chồng lấn với cụm trước.")
+        group_words = _normalize_words(group.words)
+        if group.start_sec > group_words[0].start_sec + 0.001 or group.end_sec < group_words[-1].end_sec - 0.001:
+            raise ValueError(f"Thời lượng cụm phụ đề #{index} không bao phủ timestamp của các từ.")
+        if group.end_sec > duration_sec + 0.001:
+            raise ValueError(f"Cụm phụ đề #{index} vượt quá thời lượng audio/timeline ({duration_sec:.2f}s).")
+        expected_text = " ".join(word.word for word in group_words)
+        actual_text = " ".join((group.text or "").replace("\n", " ").split())
+        if unicodedata.normalize("NFC", actual_text) != unicodedata.normalize("NFC", expected_text):
+            raise ValueError(f"Nội dung cụm phụ đề #{index} phải khớp với danh sách từ có timestamp.")
+        normalized_groups.append(
+            group.model_copy(update={"text": unicodedata.normalize("NFC", group.text), "words": group_words})
+        )
+        flattened.extend(group_words)
+        previous_end = group.end_sec
+    _validate_word_timeline(flattened, duration_sec)
+    return normalized_groups
+
+
+def _caption_group_lines(group: CaptionGroupItem) -> list[str]:
+    lines: list[list[str]] = [[]]
+    for index, word in enumerate(group.words):
+        lines[-1].append(word.word)
+        if index in group.line_break_after:
+            lines.append([])
+    return [" ".join(line).strip() for line in lines if line]
+
+
+def _validate_caption_layout(groups: list[CaptionGroupItem], style: CaptionStyleSpec) -> None:
+    for index, group in enumerate(groups, start=1):
+        if group.line_break_after or "\n" in group.text:
+            lines = _caption_group_lines(group)
+            if len(lines) > style.max_lines:
+                raise ValueError(f"Cụm phụ đề #{index} có {len(lines)} dòng, vượt giới hạn {style.max_lines}.")
+            if any(len(line) > style.max_chars_per_line for line in lines):
+                raise ValueError(
+                    f"Cụm phụ đề #{index} vượt giới hạn {style.max_chars_per_line} ký tự mỗi dòng."
+                )
+
+
+def _caption_document(
+    words: list[WordTimestampEntry],
+    groups: list[CaptionGroupItem],
+    style: CaptionStyleSpec,
+    duration_sec: float | None,
+) -> dict[str, Any]:
+    return {
+        "version": CAPTION_DOCUMENT_VERSION,
+        "duration_sec": duration_sec,
+        "words": [word.model_dump() for word in words],
+        "groups": [group.model_dump() for group in groups],
+        "style": style.model_dump(),
+    }
+
+
+def _read_caption_document(
+    raw: Any,
+    grouping_mode: str,
+    words_per_group: int = 4,
+) -> tuple[list[WordTimestampEntry], list[CaptionGroupItem], CaptionStyleSpec, float | None]:
+    if isinstance(raw, list):
+        words = [WordTimestampEntry.model_validate(word) for word in raw]
+        groups = _group_words_into_captions(words, grouping_mode, words_per_group)
+        return words, groups, CaptionStyleSpec(), None
+    if not isinstance(raw, dict) or raw.get("version") != CAPTION_DOCUMENT_VERSION:
+        raise ValueError("Caption document có định dạng không được hỗ trợ.")
+    words = [WordTimestampEntry.model_validate(word) for word in raw.get("words", [])]
+    groups_raw = raw.get("groups")
+    groups = (
+        [CaptionGroupItem.model_validate(group) for group in groups_raw]
+        if isinstance(groups_raw, list)
+        else _group_words_into_captions(words, grouping_mode, words_per_group)
+    )
+    style = CaptionStyleSpec.model_validate(raw.get("style") or {})
+    duration = raw.get("duration_sec")
+    if duration is not None and (not isinstance(duration, (int, float)) or not isfinite(duration) or duration <= 0):
+        raise ValueError("Thời lượng Caption document không hợp lệ.")
+    return words, groups, style, float(duration) if duration is not None else None
 
 
 # Vietnamese compound words & natural phrases that must NEVER be split across two caption groups
@@ -375,14 +495,16 @@ def _generate_ass_content(
 
     for g in groups:
         parts: list[str] = []
-        for w in g.words:
+        for idx, w in enumerate(g.words):
+            if idx:
+                parts.append(r"\N" if idx - 1 in g.line_break_after else " ")
             clean_key = re.sub(r"[^\wÀ-ỹ]", "", w.word, flags=re.UNICODE).lower()
             is_hi = w.highlight or (clean_key in kw_set) or any(kw in g.text.lower() and clean_key and clean_key in kw.split() for kw in kw_set)
             if is_hi:
                 parts.append(f"{{\\c{highlight_bgr}\\b1}}{w.word}{{\\r}}")
             else:
                 parts.append(w.word)
-        line_text = " ".join(parts) if parts else g.text
+        line_text = "".join(parts) if parts else g.text.replace("\n", r"\N")
         header.append(
             f"Dialogue: 0,{_format_ass_time(g.start_sec)},{_format_ass_time(g.end_sec)},Default,,0,0,0,,{line_text}"
         )
@@ -412,7 +534,11 @@ def _persist_caption_files(
     cap_dir.mkdir(parents=True, exist_ok=True)
     storage_root = ensure_storage_root()
 
+    document_words, document_groups, style, duration_sec = _read_caption_document(
+        track.words_json, track.grouping_mode
+    )
     words_payload = {
+        "schema_version": CAPTION_DOCUMENT_VERSION,
         "project_id": project_id,
         "caption_track_id": track.id,
         "title": track.title,
@@ -420,8 +546,10 @@ def _persist_caption_files(
         "proofread_status": track.proofread_status,
         "preset": track.preset,
         "grouping_mode": track.grouping_mode,
-        "words": track.words_json,
-        "groups": [g.model_dump() for g in groups],
+        "duration_sec": duration_sec,
+        "words": [word.model_dump() for word in document_words],
+        "groups": [group.model_dump() for group in (groups or document_groups)],
+        "style": style.model_dump(),
     }
     words_path = cap_dir / f"words_{track.id[:8]}.json"
     words_bytes = json.dumps(words_payload, ensure_ascii=False, indent=2).encode("utf-8")
@@ -457,8 +585,9 @@ def _persist_caption_files(
 
 
 def _serialize_caption_track(track: CaptionTrack, words_per_group: int = 4) -> CaptionTrackResponse:
-    words = [WordTimestampEntry.model_validate(w) for w in (track.words_json or [])]
-    groups = _group_words_into_captions(words, track.grouping_mode, words_per_group)
+    words, groups, style, _duration_sec = _read_caption_document(
+        track.words_json, track.grouping_mode, words_per_group
+    )
     orig = track.original_transcript or " ".join(w.word for w in words)
     audit = _audit_vietnamese_captions(orig, words, groups)
     return CaptionTrackResponse(
@@ -476,12 +605,28 @@ def _serialize_caption_track(track: CaptionTrack, words_per_group: int = 4) -> C
         word_count=len(words),
         words=words,
         groups=groups,
+        style=style,
         highlighted_keywords=track.highlighted_keywords_json or [],
         ass_content=track.ass_content or "",
         words_json_url=_asset_url(track.words_asset_id),
         captions_ass_url=_asset_url(track.ass_asset_id),
         updated_at=track.updated_at,
     )
+
+
+def build_caption_overlay_payload(caption_track: CaptionTrack) -> dict[str, Any]:
+    """Serialize a CaptionTrack into the Remotion CaptionOverlaySpec dict used by preview & final render."""
+    _words, groups, style, _duration_sec = _read_caption_document(
+        caption_track.words_json, caption_track.grouping_mode, 3
+    )
+    return {
+        "enabled": True,
+        "preset": caption_track.preset,
+        "grouping_mode": caption_track.grouping_mode,
+        "highlighted_keywords": caption_track.highlighted_keywords_json or [],
+        "style": style.model_dump(),
+        "groups": [g.model_dump() for g in groups],
+    }
 
 
 def get_project_caption_track(db: Session, project_id: str) -> CaptionTrackResponse | None:
@@ -492,6 +637,30 @@ def get_project_caption_track(db: Session, project_id: str) -> CaptionTrackRespo
         .first()
     )
     return _serialize_caption_track(row) if row else None
+
+
+def _resolve_caption_duration(
+    db: Session, project_id: str, fallback_duration: float | None = None
+) -> float | None:
+    voice = (
+        db.query(AudioTrack)
+        .filter(AudioTrack.project_id == project_id, AudioTrack.track_type == "VOICEOVER")
+        .order_by(AudioTrack.created_at.desc())
+        .first()
+    )
+    if voice and voice.duration_ms and voice.duration_ms > 0:
+        return round(voice.duration_ms / 1000.0, 3)
+    scenes = (
+        db.query(Scene)
+        .filter(Scene.project_id == project_id)
+        .order_by(Scene.scene_order.asc())
+        .all()
+    )
+    if scenes:
+        return float(sum(max(2, scene.duration_sec or 5) for scene in scenes))
+    if fallback_duration is not None and isfinite(fallback_duration) and fallback_duration > 0:
+        return fallback_duration
+    return None
 
 
 def build_caption_track(
@@ -524,13 +693,13 @@ def build_caption_track(
         else:
             total_sec = 15.0
 
+    if not isfinite(total_sec) or total_sec <= 0:
+        raise ValueError("Thời lượng audio/timeline không hợp lệ.")
+
     kw_set = {k.strip().lower() for k in payload.highlighted_keywords if k.strip()}
 
     if payload.explicit_words:
-        words = [
-            w.model_copy(update={"word": unicodedata.normalize("NFC", w.word)})
-            for w in payload.explicit_words
-        ]
+        words = _normalize_words(payload.explicit_words)
         raw_text = unicodedata.normalize("NFC", (payload.transcript_text or " ".join(w.word for w in words)).strip())
         timing_source = payload.timing_source
     else:
@@ -563,7 +732,12 @@ def build_caption_track(
             cursor += dur
         timing_source = "AUDIO_ANALYSIS_DRAFT"
 
-    groups = _group_words_into_captions(words, payload.grouping_mode, payload.words_per_group)
+    words = _normalize_words(words)
+    _validate_word_timeline(words, total_sec)
+    groups = _validate_caption_groups(
+        _group_words_into_captions(words, payload.grouping_mode, payload.words_per_group),
+        total_sec,
+    )
     ass_content = _generate_ass_content(
         payload.title,
         payload.preset,
@@ -587,7 +761,7 @@ def build_caption_track(
     track.timing_source = timing_source
     track.original_transcript = raw_text
     track.transcript_approved = bool(payload.approve_transcript)
-    track.words_json = [w.model_dump() for w in words]
+    track.words_json = _caption_document(words, groups, payload.style, total_sec)
     track.highlighted_keywords_json = payload.highlighted_keywords
     track.ass_content = ass_content
     track.proofread_status = "DRAFT"
@@ -610,6 +784,25 @@ def update_caption_track(
     if not track:
         raise LookupError("Dự án chưa có Caption Track. Hãy tạo phụ đề tự động trước.")
 
+    words, groups, style, stored_duration = _read_caption_document(track.words_json, track.grouping_mode)
+    duration_sec = _resolve_caption_duration(
+        db,
+        project_id,
+        max([stored_duration or 0.0] + [word.end_sec for word in words] + [group.end_sec for group in groups]),
+    )
+    if duration_sec is None:
+        raise ValueError("Không xác định được thời lượng audio/timeline để kiểm tra phụ đề.")
+
+    old_title = track.title
+    old_preset = track.preset
+    old_grouping_mode = track.grouping_mode
+    old_timing_source = track.timing_source
+    old_keywords = list(track.highlighted_keywords_json or [])
+    old_transcript = track.original_transcript or ""
+    old_words = [word.model_dump() for word in words]
+    old_groups = [group.model_dump() for group in groups]
+    old_style = style.model_dump()
+
     if payload.title is not None:
         track.title = payload.title.strip() or track.title
     if payload.preset is not None:
@@ -618,34 +811,77 @@ def update_caption_track(
         track.grouping_mode = payload.grouping_mode
     if payload.highlighted_keywords is not None:
         track.highlighted_keywords_json = payload.highlighted_keywords
-    if payload.words is not None:
-        track.words_json = [
-            w.model_copy(update={"word": unicodedata.normalize("NFC", w.word)}).model_dump()
-            for w in payload.words
-        ]
-        track.timing_source = payload.timing_source or "USER_EDITED"
-    elif payload.timing_source is not None:
+    if payload.timing_source is not None:
         track.timing_source = payload.timing_source
 
+    if payload.groups is not None:
+        normalized_groups = [
+            group.model_copy(
+                update={
+                    "text": unicodedata.normalize("NFC", group.text),
+                    "words": _normalize_words(group.words),
+                }
+            )
+            for group in payload.groups
+        ]
+        groups = _validate_caption_groups(normalized_groups, duration_sec)
+        words = [word for group in groups for word in group.words]
+        if payload.words is not None:
+            submitted_words = _normalize_words(payload.words)
+            if [word.model_dump() for word in submitted_words] != [word.model_dump() for word in words]:
+                raise ValueError("words phải khớp đúng với các từ/timestamp nằm trong groups.")
+    elif payload.words is not None:
+        words = _normalize_words(payload.words)
+        groups = _group_words_into_captions(words, track.grouping_mode, 4)
+        groups = _validate_caption_groups(groups, duration_sec)
+        track.timing_source = payload.timing_source or "USER_EDITED"
+    elif payload.grouping_mode is not None and payload.grouping_mode != old_grouping_mode:
+        groups = _group_words_into_captions(words, track.grouping_mode, 4)
+        groups = _validate_caption_groups(groups, duration_sec)
+
+    if payload.style is not None:
+        style = payload.style
+    _validate_caption_layout(groups, style)
     if payload.original_transcript is not None:
         track.original_transcript = unicodedata.normalize("NFC", payload.original_transcript.strip())
+
+    words = _normalize_words(words)
+    _validate_word_timeline(words, duration_sec)
+    groups = _validate_caption_groups(groups, duration_sec)
+
+    content_changed = (
+        track.title != old_title
+        or track.preset != old_preset
+        or track.grouping_mode != old_grouping_mode
+        or track.timing_source != old_timing_source
+        or list(track.highlighted_keywords_json or []) != old_keywords
+        or (track.original_transcript or "") != old_transcript
+        or [word.model_dump() for word in words] != old_words
+        or [group.model_dump() for group in groups] != old_groups
+        or style.model_dump() != old_style
+    )
+    if content_changed and payload.approve_proofread is True:
+        raise ValueError("Đã có thay đổi phụ đề. Hãy lưu trước, kiểm tra lại rồi duyệt riêng.")
+    if content_changed:
+        track.proofread_status = "DRAFT"
+        track.transcript_approved = False
+    elif payload.approve_proofread is True:
+        track.proofread_status = "APPROVED"
+        track.transcript_approved = True
+    elif payload.approve_proofread is False:
+        track.proofread_status = "DRAFT"
+        track.transcript_approved = False
+
     if payload.approve_transcript is not None:
         track.transcript_approved = bool(payload.approve_transcript)
 
-    words = [WordTimestampEntry.model_validate(w) for w in (track.words_json or [])]
-    groups = _group_words_into_captions(words, track.grouping_mode, 4)
+    track.words_json = _caption_document(words, groups, style, duration_sec)
     track.ass_content = _generate_ass_content(
         track.title,
         track.preset,
         groups,
         track.highlighted_keywords_json or [],
     )
-    if payload.approve_proofread is True:
-        track.proofread_status = "APPROVED"
-        track.transcript_approved = True
-    elif payload.approve_proofread is False:
-        track.proofread_status = "DRAFT"
-
     _persist_caption_files(db, project_id, track, groups)
     db.commit()
     db.refresh(track)
@@ -886,9 +1122,15 @@ def run_render_qa_checks(
 
     # 6. Caption clipping & Vietnamese Unicode check
     if caption_track:
-        words = [WordTimestampEntry.model_validate(w) for w in (caption_track.words_json or [])]
-        groups = _group_words_into_captions(words, caption_track.grouping_mode, 3)
-        long_groups = [g for g in groups if len(g.text) > 36]
+        words, groups, style, _duration_sec = _read_caption_document(
+            caption_track.words_json, caption_track.grouping_mode, 3
+        )
+        long_groups = [
+            g for g in groups
+            if len(g.text) > 36
+            or any(len(line) > style.max_chars_per_line for line in _caption_group_lines(g))
+            or len(_caption_group_lines(g)) > style.max_lines
+        ]
         checks.append(
             RenderQACheckItem(
                 check_key="caption_clipping",
@@ -1250,13 +1492,32 @@ def execute_dual_filmmaking_render(
         raise ValueError("Cấu hình Remotion chưa có phân cảnh nào để render.")
 
     aspect_ratio, width, height = PRESET_DIMENSIONS[payload.preset_key]
+    is_final_preset = payload.preset_key != "PREVIEW_540P"
+
+    # Strict Final Render Gate (non-bypassable): all final presets require every scene APPROVED with valid fingerprint
+    if is_final_preset:
+        from app.services import scene_review_service
+
+        all_scenes_approved, unapproved_codes = scene_review_service.evaluate_scene_review_gate(base_comp)
+        if not all_scenes_approved:
+            preview_codes = ", ".join(unapproved_codes[:6])
+            raise ValueError(
+                f"Còn {len(unapproved_codes)} phân cảnh chưa được duyệt hợp lệ ({preview_codes}). "
+                "Tất cả phân cảnh phải ở trạng thái APPROVED khớp với nội dung hiện tại trước khi render bản cuối."
+            )
+
     caption_track = (
         db.query(CaptionTrack)
         .filter(CaptionTrack.project_id == project_id)
         .order_by(CaptionTrack.updated_at.desc())
         .first()
     )
-    if (
+    if is_final_preset and payload.render_captioned_final:
+        if not caption_track or caption_track.proofread_status != "APPROVED":
+            raise ValueError(
+                "Render bản cuối có phụ đề bắt buộc Caption Track phải ở trạng thái đã soát lỗi (proofread_status=APPROVED)."
+            )
+    elif (
         payload.render_captioned_final
         and caption_track
         and caption_track.proofread_status != "APPROVED"
@@ -1264,20 +1525,12 @@ def execute_dual_filmmaking_render(
     ):
         raise ValueError(
             "Phụ đề chưa được đánh dấu đã soát lỗi (proofread_status=APPROVED). "
-            "Hãy kiểm tra và duyệt phụ đề trong Caption Engine hoặc bật allow_unproofread_captions."
+            "Hãy kiểm tra và duyệt phụ đề trong Caption Engine."
         )
 
-    caption_overlay_payload: dict[str, Any] | None = None
-    if caption_track:
-        words = [WordTimestampEntry.model_validate(w) for w in (caption_track.words_json or [])]
-        groups = _group_words_into_captions(words, caption_track.grouping_mode, 3)
-        caption_overlay_payload = {
-            "enabled": True,
-            "preset": caption_track.preset,
-            "grouping_mode": caption_track.grouping_mode,
-            "highlighted_keywords": caption_track.highlighted_keywords_json or [],
-            "groups": [g.model_dump() for g in groups],
-        }
+    caption_overlay_payload: dict[str, Any] | None = (
+        build_caption_overlay_payload(caption_track) if caption_track else None
+    )
 
     base_title = payload.title or proj.title
     clean_row: RenderOutput | None = None

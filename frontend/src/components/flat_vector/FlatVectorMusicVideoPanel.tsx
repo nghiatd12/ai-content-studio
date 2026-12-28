@@ -915,8 +915,8 @@ export function FlatVectorMusicVideoPanel({
               style={{ maxHeight: previewAspect === '9:16' ? 560 : 340 }}
             >
               <Player
-                component={AIContentStudioVideo}
-                inputProps={previewProps}
+                component={AIContentStudioVideo as unknown as React.ComponentType<Record<string, unknown>>}
+                inputProps={previewProps as unknown as Record<string, unknown>}
                 durationInFrames={totalFrames}
                 compositionWidth={previewProps.width}
                 compositionHeight={previewProps.height}
